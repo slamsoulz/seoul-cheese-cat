@@ -2832,18 +2832,19 @@ function makeContainer(x, y, kind, drop, surpriseMouse = false) {
 
 function makeEnemy(x, y, kind, speedMult = 1) {
   const specs = {
-    roach:        { w: 15, h: 11, hp: 1, spd: 62, pts: 80, flying: false },
+    roach:        { w: 15, h: 11, hp: 1, spd: 58, pts: 80, flying: false },
     moth:         { w: 16, h: 14, hp: 1, spd: 50, pts: 100, flying: true, amp: 14 },
     fly:          { w: 15, h: 13, hp: 1, spd: 58, pts: 100, flying: true, amp: 18 },
-    mouse:        { w: 19, h: 14, hp: 1, spd: 76, pts: 120, flying: false },
-    rat:          { w: 23, h: 19, hp: 2, spd: 68, pts: 180, flying: false },
-    can:          { w: 13, h: 12, hp: 1, spd: 98, pts: 110, flying: false, rolling: true },
-    cicada:       { w: 16, h: 11, hp: 1, spd: 125, pts: 130, flying: true, perched: true },
-    seagull:      { w: 22, h: 14, hp: 1, spd: 80, pts: 150, flying: true, hasFries: true },
-    crow:         { w: 22, h: 14, hp: 2, spd: 90, pts: 200, flying: true, swooper: true },
-    rival_kitten: { w: 21, h: 19, hp: 2, spd: 84, pts: 220, flying: false }
+    mouse:        { w: 19, h: 14, hp: 1, spd: 62, pts: 120, flying: false, tierScale: 0.65 },
+    rat:          { w: 23, h: 19, hp: 2, spd: 64, pts: 180, flying: false, tierScale: 0.72 },
+    can:          { w: 13, h: 12, hp: 1, spd: 96, pts: 110, flying: false, rolling: true },
+    cicada:       { w: 16, h: 11, hp: 1, spd: 120, pts: 130, flying: true, perched: true },
+    seagull:      { w: 22, h: 14, hp: 1, spd: 78, pts: 150, flying: true, hasFries: true },
+    crow:         { w: 22, h: 14, hp: 2, spd: 86, pts: 200, flying: true, swooper: true },
+    rival_kitten: { w: 21, h: 19, hp: 2, spd: 72, pts: 220, flying: false, tierScale: 0.72 }
   };
   const s = specs[kind];
+  const effMult = 1 + (speedMult - 1) * (s.tierScale || 0.85);
   return {
     x,
     y: s.flying ? y : GROUND_Y - s.h,
@@ -2853,8 +2854,8 @@ function makeEnemy(x, y, kind, speedMult = 1) {
     kind,
     hp: s.hp,
     maxHp: s.hp,
-    spd: s.spd * speedMult,
-    vx: -s.spd * speedMult,
+    spd: s.spd * effMult,
+    vx: -s.spd * effMult,
     vy: 0,
     pts: s.pts,
     flying: !!s.flying,
@@ -4341,7 +4342,7 @@ class SeoulCatGame {
     const s = this.stage;
     const spdMult = SPEED_TIERS[this.speedTier].mult;
     const feverBoost = this.feverTimer > 0 ? 1.18 : 1.0;
-    const moveSpd = 128 * (1 + (spdMult - 1) * 0.45) * feverBoost;
+    const moveSpd = 146 * (1 + (spdMult - 1) * 0.62) * feverBoost;
 
     if (p.invuln > 0) p.invuln -= dt;
     if (p.hurtTimer > 0) p.hurtTimer -= dt;
@@ -4889,31 +4890,50 @@ class SeoulCatGame {
         } else {
           if (e.hurtTimer <= 0) {
             const dist = p.x - e.x;
+            e.turnCd = Math.max(0, (e.turnCd || 0) - dt);
+            const rockyInAir = !p.onGround || (p.y + p.h < GROUND_Y - 16);
             if (e.kind === 'rival_kitten') {
-              e.leapCd = Math.max(0, (e.leapCd || (0.8 + (e.phase % 1.4))) - dt);
-              const rockyHigh = p.y + p.h < GROUND_Y - 22;
-              if (rockyHigh && Math.abs(dist) < 120) {
-                // Instead of clumping straight underneath Rocky: either leap up to chase OR flank at staggered offset!
-                const flankOffset = Math.sin(e.phase * 3) >= 0 ? 52 : -52;
+              e.leapCd = Math.max(0, (e.leapCd || (1.0 + (e.phase % 1.4))) - dt);
+              const rockyOnPlat = p.y + p.h < GROUND_Y - 26;
+              if (rockyOnPlat && Math.abs(dist) < 120) {
+                // Keep wide flanking distance or occasionally leap up — NEVER camp dead-center under Rocky!
+                const flankOffset = Math.sin(e.phase * 3) >= 0 ? 64 : -64;
                 const desiredX = p.x + flankOffset;
                 const fd = desiredX - e.x;
-                if (e.onGround && e.leapCd <= 0 && Math.abs(dist) < 88 && Math.sin(e.phase * 5) > -0.2) {
+                if (e.onGround && e.leapCd <= 0 && Math.abs(dist) < 84 && Math.sin(e.phase * 5) > 0.05) {
                   e.vy = -318;
-                  e.vx = Math.sign(dist || 1) * e.spd * 1.15;
-                  e.leapCd = 2.0 + Math.random() * 1.0;
-                } else if (Math.abs(fd) > 10) {
-                  e.vx = Math.sign(fd) * e.spd * 1.05;
-                } else {
-                  e.vx = Math.sign(Math.sin(this.time * 2.5 + e.phase)) * e.spd * 0.7;
+                  e.vx = Math.sign(dist || 1) * e.spd * 1.0;
+                  e.leapCd = 2.4 + Math.random() * 1.1;
+                } else if (e.turnCd <= 0 && Math.abs(fd) > 14) {
+                  e.vx = Math.sign(fd) * e.spd * 0.92;
+                  e.turnCd = 0.32;
                 }
-              } else if (Math.abs(dist) < 145) {
-                e.vx = Math.sign(dist || -1) * e.spd * 1.12;
+              } else if (rockyInAir && Math.abs(dist) < 42) {
+                // When Rocky jumps right over kitten, keep momentum briefly so Rocky can land cleanly behind it!
+                if (Math.abs(e.vx) < 15) e.vx = (e.vx >= 0 ? 1 : -1) * e.spd * 0.85;
+              } else if (Math.abs(dist) < 140) {
+                if (e.turnCd <= 0 && Math.abs(dist) > 22) {
+                  e.vx = Math.sign(dist) * e.spd * 1.0;
+                  e.turnCd = 0.30;
+                }
               } else {
                 if (e.x < e.patrolMin) e.vx = Math.abs(e.spd);
                 if (e.x > e.patrolMax) e.vx = -Math.abs(e.spd);
               }
-            } else if (e.kind === 'mouse' && Math.abs(dist) < 130) {
-              e.vx = Math.sign(dist || -1) * e.spd * 1.15;
+            } else if (e.kind === 'mouse') {
+              if (rockyInAir && Math.abs(dist) < 48) {
+                // Mouse overshoots underneath a jumping Rocky instead of magnetically camping Rocky's landing spot!
+                if (Math.abs(e.vx) < 15) e.vx = (e.vx >= 0 ? 1 : -1) * e.spd * 0.9;
+              } else if (Math.abs(dist) < 125) {
+                if (e.turnCd <= 0 && Math.abs(dist) > 24) {
+                  e.vx = Math.sign(dist) * e.spd * 0.95;
+                  e.turnCd = 0.38;
+                }
+              } else {
+                if (e.x < e.patrolMin) e.vx = Math.abs(e.spd);
+                if (e.x > e.patrolMax) e.vx = -Math.abs(e.spd);
+                if (Math.abs(e.vx) < 10) e.vx = -e.spd;
+              }
             } else {
               if (e.x < e.patrolMin) e.vx = Math.abs(e.spd);
               if (e.x > e.patrolMax) e.vx = -Math.abs(e.spd);
