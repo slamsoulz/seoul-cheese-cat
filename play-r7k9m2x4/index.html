@@ -42,24 +42,12 @@ html, body {
 
 #game-wrap {
   position: relative;
-  width: min(100vw, calc(100dvh * 16 / 9));
-  height: min(100dvh, calc(100vw * 9 / 16));
-  aspect-ratio: 16 / 9;
+  width: 100vw;
+  height: 100dvh;
+  max-width: calc(100dvh * 2.35);
   background: #141926;
   overflow: hidden;
   box-shadow: 0 8px 36px rgba(0, 0, 0, 0.75);
-}
-
-@media (max-height: 520px) and (orientation: landscape) {
-  #game-wrap {
-    width: 100vw;
-    height: 100dvh;
-    aspect-ratio: auto;
-    box-shadow: none;
-  }
-  canvas#game {
-    object-fit: fill;
-  }
 }
 
 canvas#game {
@@ -82,39 +70,40 @@ canvas#game {
   display: none;
 }
 
+/* Ergonomic Natural Thumb-Arc Placement (lifted & inward from cramped screen corners!) */
 .pad-left {
   position: absolute;
-  left: max(6px, env(safe-area-inset-left));
-  bottom: max(4px, env(safe-area-inset-bottom));
+  left: max(26px, calc(env(safe-area-inset-left) + 20px));
+  bottom: max(22px, 8dvh);
   display: flex;
-  gap: 8px;
-  padding: 8px 10px;
+  gap: 14px;
+  padding: 10px 12px;
   border-radius: 999px;
   pointer-events: auto;
 }
 
 .pad-right {
   position: absolute;
-  right: max(6px, env(safe-area-inset-right));
-  bottom: max(4px, env(safe-area-inset-bottom));
+  right: max(26px, calc(env(safe-area-inset-right) + 20px));
+  bottom: max(20px, 7.5dvh);
   display: flex;
-  gap: 10px;
-  padding: 8px 10px;
+  gap: 16px;
+  padding: 10px 12px;
   align-items: flex-end;
   pointer-events: auto;
 }
 
 .ctrl-btn {
-  width: clamp(40px, 12.5dvh, 56px);
-  height: clamp(40px, 12.5dvh, 56px);
+  width: clamp(46px, 14.2dvh, 60px);
+  height: clamp(46px, 14.2dvh, 60px);
   border-radius: 50%;
-  border: 2px solid rgba(255, 255, 255, 0.45);
+  border: 2px solid rgba(255, 255, 255, 0.48);
   background: rgba(20, 26, 40, 0.36);
   backdrop-filter: blur(3px);
   -webkit-backdrop-filter: blur(3px);
   color: rgba(255, 255, 255, 0.92);
   font-weight: 800;
-  font-size: clamp(14px, 3.8dvh, 20px);
+  font-size: clamp(15px, 4dvh, 20px);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -126,21 +115,21 @@ canvas#game {
 }
 
 .ctrl-btn .sub {
-  font-size: clamp(7.5px, 2dvh, 9.5px);
+  font-size: clamp(8px, 2.1dvh, 10px);
   font-weight: 700;
   opacity: 0.88;
   margin-top: 1px;
 }
 
 .ctrl-btn.btn-a {
-  background: rgba(242, 140, 40, 0.46);
-  border-color: rgba(255, 224, 150, 0.72);
+  background: rgba(242, 140, 40, 0.48);
+  border-color: rgba(255, 224, 150, 0.75);
 }
 
 .ctrl-btn.btn-b {
-  background: rgba(65, 165, 245, 0.46);
-  border-color: rgba(185, 232, 255, 0.72);
-  margin-bottom: 6px;
+  background: rgba(65, 165, 245, 0.48);
+  border-color: rgba(185, 232, 255, 0.75);
+  margin-bottom: clamp(14px, 4.5dvh, 24px);
 }
 
 .ctrl-btn.active {
@@ -2211,13 +2200,14 @@ function drawBackground(ctx, stageIdx, camX, t, W, H, groundY) {
   const img = ASSETS[keys[stageIdx] || 'bg_stage1'];
 
   if (img && img.complete && img.naturalWidth > 0) {
-    // Seamless horizontal parallax using mirrored alternating tiles!
+    // True 1:1 aspect ratio tile width (480px for 270px height) — ZERO horizontal stretching on wide phones!
     const parallax = camX * 0.42;
-    const tileW = W;
+    const tileW = Math.round(H * (img.naturalWidth / img.naturalHeight));
     const firstIdx = Math.floor(parallax / tileW);
     const offset = -(parallax - firstIdx * tileW);
+    const tilesNeeded = Math.ceil(W / tileW) + 2;
 
-    for (let i = 0; i < 2; i++) {
+    for (let i = 0; i < tilesNeeded; i++) {
       const tileIdx = firstIdx + i;
       const drawX = Math.floor(offset + i * tileW);
       const mirrored = Math.abs(tileIdx) % 2 === 1;
@@ -3277,6 +3267,11 @@ class SeoulCatGame {
     this.stage = null;
     this.camX = 0;
     this.player = null;
+    this.viewW = CANVAS_W;
+
+    this._syncViewport();
+    window.addEventListener('resize', () => this._syncViewport());
+    window.addEventListener('orientationchange', () => setTimeout(() => this._syncViewport(), 120));
 
     this._bindKeyboard();
     this._bindTouchControls();
@@ -3294,6 +3289,23 @@ class SeoulCatGame {
     window.addEventListener('pointerdown', tryUnlock, { capture: true, passive: true });
     window.addEventListener('touchstart', tryUnlock, { capture: true, passive: true });
     window.addEventListener('keydown', tryUnlock, { capture: true });
+  }
+
+  _syncViewport() {
+    const wrap = this.canvas.parentElement;
+    if (!wrap) return;
+    const rect = wrap.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    // Dynamically adapt logical width to match device aspect ratio (fixed 270 height) -> ZERO squishing!
+    const aspect = Math.max(1.33, Math.min(2.35, rect.width / rect.height));
+    const logicalW = Math.round(CANVAS_H * aspect);
+    this.viewW = logicalW;
+    const targetW = logicalW * 2;
+    const targetH = CANVAS_H * 2;
+    if (this.canvas.width !== targetW || this.canvas.height !== targetH) {
+      this.canvas.width = targetW;
+      this.canvas.height = targetH;
+    }
   }
 
   _createPlayer(spawnX = 48) {
@@ -3544,6 +3556,7 @@ class SeoulCatGame {
       const updateFsLabel = () => {
         const isFs = !!(document.fullscreenElement || document.webkitFullscreenElement);
         fsBtn.textContent = isFs ? '✕ 축소' : '⛶ 전체';
+        setTimeout(() => this._syncViewport(), 80);
       };
       document.addEventListener('fullscreenchange', updateFsLabel);
       document.addEventListener('webkitfullscreenchange', updateFsLabel);
@@ -3691,8 +3704,9 @@ class SeoulCatGame {
         // Simulated Apps-in-Toss Rewarded Ad hook
         this.adReviveUsed = true;
         this.lives = 1;
-        this._clearOverlay();
         this.mode = 'playing';
+        this._clearOverlay();
+        this._syncTouchVisibility();
         this._respawnCurrentStage();
         this.sound.playBGM(this.stage.boss.active ? 'boss' : this.stage.meta.bgm);
         this.sound.catmomHeal();
@@ -3928,16 +3942,18 @@ class SeoulCatGame {
     this._updateProjectiles(dt);
     this._updateParticles(dt);
 
-    // Camera follow (locks in Ambush Zone or Boss Arena!)
+    // Camera follow (centers Arena / Ambush cleanly even on ultra-wide 20:9 phones!)
     const s = this.stage;
+    const extraW = Math.max(0, this.viewW - CANVAS_W);
     if (s.boss.active) {
-      const targetCam = s.arenaX;
+      const targetCam = s.arenaX - extraW / 2;
       this.camX += (targetCam - this.camX) * Math.min(1, dt * 8);
     } else if (s.ambush.active && !s.ambush.cleared) {
-      const targetCam = s.ambush.x;
+      const targetCam = s.ambush.x - extraW / 2;
       this.camX += (targetCam - this.camX) * Math.min(1, dt * 8);
     } else {
-      const targetCam = Math.max(0, Math.min(s.arenaX, this.player.x - 140));
+      const maxCam = Math.max(0, s.levelEnd - this.viewW);
+      const targetCam = Math.max(0, Math.min(maxCam, this.player.x - this.viewW * 0.30));
       this.camX += (targetCam - this.camX) * Math.min(1, dt * 7);
     }
   }
@@ -4861,13 +4877,14 @@ class SeoulCatGame {
   // --- Rendering ---
   _render() {
     const ctx = this.ctx;
+    const W = this.viewW;
     ctx.setTransform(2, 0, 0, 2, 0, 0);
     ctx.imageSmoothingEnabled = false;
-    ctx.clearRect(0, 0, CANVAS_W, CANVAS_H);
+    ctx.clearRect(0, 0, W, CANVAS_H);
 
     if (this.mode === 'title') {
-      drawBackground(ctx, 0, this.time * 24, this.time, CANVAS_W, CANVAS_H, GROUND_Y);
-      drawRocky(ctx, 90, GROUND_Y - 20, 1, 'run', this.time);
+      drawBackground(ctx, 0, this.time * 24, this.time, W, CANVAS_H, GROUND_Y);
+      drawRocky(ctx, Math.round(W * 0.18), GROUND_Y - 20, 1, 'run', this.time);
       return;
     }
 
@@ -4883,8 +4900,8 @@ class SeoulCatGame {
     ctx.save();
     ctx.translate(Math.round(sx), Math.round(sy));
 
-    // Parallax Seoul background
-    drawBackground(ctx, this.stageIdx, this.camX, this.time, CANVAS_W, CANVAS_H, GROUND_Y);
+    // Parallax Seoul background (true 1:1 ratio, zero stretching!)
+    drawBackground(ctx, this.stageIdx, this.camX, this.time, W, CANVAS_H, GROUND_Y);
 
     // World space
     ctx.save();
@@ -4990,25 +5007,25 @@ class SeoulCatGame {
       const blink = Math.floor(this.time * 14) % 2 === 0;
       if (blink) {
         ctx.fillStyle = 'rgba(229, 57, 53, 0.9)';
-        ctx.fillRect(CANVAS_W - 78, GROUND_Y - 36, 70, 20);
+        ctx.fillRect(W - 78, GROUND_Y - 36, 70, 20);
         ctx.fillStyle = '#fff';
         ctx.font = 'bold 9px monospace';
         ctx.textAlign = 'center';
-        ctx.fillText(this.stageIdx === 2 ? '🚲 따르릉!' : '🛵 부릉!', CANVAS_W - 43, GROUND_Y - 23);
+        ctx.fillText(this.stageIdx === 2 ? '🚲 따르릉!' : '🛵 부릉!', W - 43, GROUND_Y - 23);
       }
     }
 
     // Metal Slug style "GO! ▶" arrow after clearing ambush wave!
     if (this.goArrowTimer > 0 && Math.floor(this.time * 8) % 2 === 0) {
       ctx.fillStyle = 'rgba(255, 193, 7, 0.92)';
-      ctx.fillRect(CANVAS_W - 72, 42, 62, 22);
+      ctx.fillRect(W - 72, 42, 62, 22);
       ctx.strokeStyle = '#fff9c4';
       ctx.lineWidth = 1.5;
-      ctx.strokeRect(CANVAS_W - 72, 42, 62, 22);
+      ctx.strokeRect(W - 72, 42, 62, 22);
       ctx.fillStyle = '#3e1f00';
       ctx.font = 'bold 12px sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText('GO! ▶', CANVAS_W - 41, 57);
+      ctx.fillText('GO! ▶', W - 41, 57);
     }
 
     // HUD
@@ -5017,39 +5034,40 @@ class SeoulCatGame {
     // Intro Cutscene Overlay (3s skippable)
     if (this.mode === 'intro') {
       ctx.fillStyle = 'rgba(10, 14, 24, 0.62)';
-      ctx.fillRect(0, 68, CANVAS_W, 84);
+      ctx.fillRect(0, 68, W, 84);
       ctx.fillStyle = '#ffcf6e';
       ctx.font = 'bold 14px sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText('엄마를 찾아 떠나는 치즈냥 록키의 서울 모험!', CANVAS_W / 2, 102);
+      ctx.fillText('엄마를 찾아 떠나는 치즈냥 록키의 서울 모험!', W / 2, 102);
       ctx.fillStyle = '#fff';
       ctx.font = '10px sans-serif';
-      ctx.fillText('쓰레기통을 털고, 쥐·고양이·진돗개를 넘어 엄마 품으로 돌아가자! (터치로 시작)', CANVAS_W / 2, 126);
+      ctx.fillText('쓰레기통을 털고, 쥐·고양이·진돗개를 넘어 엄마 품으로 돌아가자! (터치로 시작)', W / 2, 126);
     }
 
     // Stage Banner
     if (this.bannerTimer > 0 && this.mode !== 'intro') {
       ctx.fillStyle = 'rgba(12, 16, 28, 0.72)';
-      ctx.fillRect(CANVAS_W / 2 - 140, 56, 280, 44);
+      ctx.fillRect(W / 2 - 140, 56, 280, 44);
       ctx.strokeStyle = '#ffcf6e';
       ctx.lineWidth = 1.5;
-      ctx.strokeRect(CANVAS_W / 2 - 140, 56, 280, 44);
+      ctx.strokeRect(W / 2 - 140, 56, 280, 44);
       ctx.fillStyle = '#ffd87a';
       ctx.font = 'bold 13px sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText(this.bannerText, CANVAS_W / 2, 76);
+      ctx.fillText(this.bannerText, W / 2, 76);
       ctx.fillStyle = '#e8eef8';
       ctx.font = '10px sans-serif';
-      ctx.fillText(this.bannerSub, CANVAS_W / 2, 92);
+      ctx.fillText(this.bannerSub, W / 2, 92);
     }
   }
 
   _renderHUD(ctx) {
+    const W = this.viewW;
     // Sleek retro pixel top bar with warm amber underline
     ctx.fillStyle = 'rgba(10, 14, 26, 0.72)';
-    ctx.fillRect(0, 0, CANVAS_W, 30);
+    ctx.fillRect(0, 0, W, 30);
     ctx.fillStyle = 'rgba(255, 196, 86, 0.55)';
-    ctx.fillRect(0, 30, CANVAS_W, 1);
+    ctx.fillRect(0, 30, W, 1);
 
     // Lives (🐱 × N)
     drawLifeCatIcon(ctx, 8, 5);
@@ -5063,14 +5081,14 @@ class SeoulCatGame {
       drawHeart(ctx, 9 + i * 11, 19, i < this.player.hp);
     }
 
-    // Stage label + Mini Progress Bar to Boss! (shifted slightly left to leave ample space for score + top-right pills)
-    const centerHudX = CANVAS_W / 2 - 42;
+    // Stage label + Mini Progress Bar to Boss!
+    const centerHudX = W / 2 - 36;
     ctx.fillStyle = '#ffffff';
     ctx.font = 'bold 9px sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText(`${this.stage.meta.num}판 ${this.stage.meta.weather} · ${SPEED_TIERS[this.speedTier].label}`, centerHudX, 13);
 
-    const progW = 92;
+    const progW = 96;
     const progX = centerHudX - progW / 2;
     const progRatio = Math.min(1, Math.max(0, this.player.x / (this.stage.arenaX + 24)));
     ctx.fillStyle = '#252d42';
@@ -5085,7 +5103,7 @@ class SeoulCatGame {
     ctx.fillStyle = '#ffd54f';
     ctx.font = 'bold 9.5px monospace';
     ctx.textAlign = 'right';
-    ctx.fillText(`🔔${this.bellsCollected}/3 ${String(this.score).padStart(6, '0')}`, CANVAS_W - 142, 18);
+    ctx.fillText(`🔔${this.bellsCollected}/3 ${String(this.score).padStart(6, '0')}`, W - 138, 18);
 
     // Live Combo / Cheese Fever Pill (top-left below HUD bar)
     if (this.feverTimer > 0) {
@@ -5108,17 +5126,17 @@ class SeoulCatGame {
     const b = this.stage.boss;
     if (b.active && !b.defeated) {
       const bw = 210;
-      const bx = (CANVAS_W - bw) / 2;
+      const bx = (W - bw) / 2;
       const by = CANVAS_H - 26;
       ctx.fillStyle = 'rgba(12, 16, 28, 0.86)';
       ctx.fillRect(bx - 6, by - 14, bw + 12, 26);
-      ctx.strokeStyle = '#ffcf6e';
+      ctx.strokeStyle = b.rage ? '#ff5722' : '#ffcf6e';
       ctx.lineWidth = 1.5;
       ctx.strokeRect(bx - 6, by - 14, bw + 12, 26);
-      ctx.fillStyle = '#ffd87a';
+      ctx.fillStyle = b.rage ? '#ffab40' : '#ffd87a';
       ctx.font = 'bold 9px sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText(`BOSS · ${b.name} (${Math.ceil(b.hp)}/${b.maxHp})`, CANVAS_W / 2, by - 4);
+      ctx.fillText(`${b.rage ? '🔥 ' : ''}BOSS · ${b.name} (${Math.ceil(b.hp)}/${b.maxHp})`, W / 2, by - 4);
       ctx.fillStyle = '#2a3042';
       ctx.fillRect(bx, by, bw, 7);
       const ratio = Math.max(0, b.hp / b.maxHp);
@@ -5133,39 +5151,38 @@ class SeoulCatGame {
   // --- 3 Heartwarming Animated Pixel Endings! ---
   _renderEnding(ctx) {
     const t = this.endingTimer;
-    // Starry Seoul night backdrop (camX = 0 so all Korean neon signs read cleanly upright!)
-    drawBackground(ctx, 3, 0, this.time, CANVAS_W, CANVAS_H, GROUND_Y);
+    const W = this.viewW;
+    const midX = W / 2;
+    drawBackground(ctx, 3, 0, this.time, W, CANVAS_H, GROUND_Y);
 
     // Warm golden streetlamp spotlight right in the clear center street
-    const lx = 240;
-    const glow = ctx.createRadialGradient(lx, 175, 14, lx, 210, 125);
+    const glow = ctx.createRadialGradient(midX, 175, 14, midX, 210, 125);
     glow.addColorStop(0, 'rgba(255, 224, 130, 0.45)');
     glow.addColorStop(1, 'rgba(255, 224, 130, 0)');
     ctx.fillStyle = glow;
-    ctx.fillRect(lx - 130, 95, 260, CANVAS_H - 95);
+    ctx.fillRect(midX - 130, 95, 260, CANVAS_H - 95);
 
     const floorY = GROUND_Y + 6;
+    const off = midX - 240;
 
     if (this.endingTier === 1) {
-      // 1배속 엔딩: 엄마 품에 폭 안겨 쉬는 록키!
-      drawShadow(ctx, 206, floorY + 2, 74, 0.36);
-      const rockyX = Math.min(218, 72 + t * 56);
-      const arrived = rockyX >= 217;
-      drawMomCat(ctx, 236, floorY - 21, this.time, arrived);
+      drawShadow(ctx, off + 206, floorY + 2, 74, 0.36);
+      const rockyX = Math.min(off + 218, off + 72 + t * 56);
+      const arrived = rockyX >= off + 217;
+      drawMomCat(ctx, off + 236, floorY - 21, this.time, arrived);
       drawRocky(ctx, rockyX, floorY - 20, 1, arrived ? 'eat' : 'run', this.time);
 
       if (arrived) {
         for (let i = 0; i < 3; i++) {
           const hy = floorY - 52 - ((t * 16 + i * 18) % 44);
-          const hx = 236 + Math.sin(t * 2 + i * 2) * 16;
+          const hx = off + 236 + Math.sin(t * 2 + i * 2) * 16;
           drawHeart(ctx, hx, hy, true);
         }
       }
     } else if (this.endingTier === 2) {
-      // 2배속 엔딩: 여친 고양이와 달빛 꽁냥꽁냥!
-      const rockyX = Math.min(204, 92 + t * 46);
-      const gfX = Math.max(246, 356 - t * 46);
-      const met = rockyX >= 203 && gfX <= 247;
+      const rockyX = Math.min(off + 204, off + 92 + t * 46);
+      const gfX = Math.max(off + 246, off + 356 - t * 46);
+      const met = rockyX >= off + 203 && gfX <= off + 247;
 
       drawShadow(ctx, rockyX - 4, floorY + 2, 34, 0.34);
       drawShadow(ctx, gfX - 4, floorY + 2, 34, 0.34);
@@ -5175,44 +5192,43 @@ class SeoulCatGame {
       if (met) {
         for (let i = 0; i < 4; i++) {
           const hy = floorY - 50 - ((t * 18 + i * 16) % 50);
-          const hx = 232 + Math.sin(t * 3 + i * 1.7) * 18;
+          const hx = off + 232 + Math.sin(t * 3 + i * 1.7) * 18;
           drawHeart(ctx, hx, hy, true);
         }
       }
     } else {
-      // 3배속 진엔딩: 여친 고양이 + 새끼 2마리 품에 안겨있고, 도망가려는 새끼 1마리를 록키가 입에 물고 돌아옴!!
-      drawShadow(ctx, 158, floorY + 2, 80, 0.36);
-      drawGirlfriendCat(ctx, 184, floorY - 20, this.time, 1);
-      drawKitten(ctx, 166, floorY - 10, this.time, 1, 1);
-      drawKitten(ctx, 198, floorY - 10, this.time, 2, -1);
+      drawShadow(ctx, off + 158, floorY + 2, 80, 0.36);
+      drawGirlfriendCat(ctx, off + 184, floorY - 20, this.time, 1);
+      drawKitten(ctx, off + 166, floorY - 10, this.time, 1, 1);
+      drawKitten(ctx, off + 198, floorY - 10, this.time, 2, -1);
 
       const cyc = t % 7.0;
       if (cyc < 2.2) {
-        const kx = 218 + cyc * 46;
+        const kx = off + 218 + cyc * 46;
         drawKitten(ctx, kx, floorY - 10, this.time, 0, 1);
-        drawRocky(ctx, 218, floorY - 20, 1, 'idle', this.time);
+        drawRocky(ctx, off + 218, floorY - 20, 1, 'idle', this.time);
         if (cyc > 1.3) {
           ctx.fillStyle = '#ffeb3b';
           ctx.font = 'bold 12px monospace';
           ctx.textAlign = 'center';
-          ctx.fillText('!', 230, floorY - 42);
+          ctx.fillText('!', off + 230, floorY - 42);
         }
       } else if (cyc < 3.6) {
         const prog = (cyc - 2.2) / 1.4;
-        const kx = 319 + prog * 18;
-        const rx = 218 + prog * 96;
+        const kx = off + 319 + prog * 18;
+        const rx = off + 218 + prog * 96;
         drawKitten(ctx, kx, floorY - 10, this.time, 0, 1);
         drawRocky(ctx, rx, floorY - 20, 1, 'run', this.time);
       } else if (cyc < 5.5) {
         const prog = (cyc - 3.6) / 1.9;
-        const rx = 314 - prog * 94;
+        const rx = off + 314 - prog * 94;
         drawRocky(ctx, rx, floorY - 20, -1, 'run', this.time, 1, 0, true);
       } else {
-        drawKitten(ctx, 210, floorY - 10, this.time, 0, -1);
-        drawRocky(ctx, 226, floorY - 20, -1, 'idle', this.time);
+        drawKitten(ctx, off + 210, floorY - 10, this.time, 0, -1);
+        drawRocky(ctx, off + 226, floorY - 20, -1, 'idle', this.time);
         for (let i = 0; i < 4; i++) {
           const hy = floorY - 52 - ((t * 18 + i * 14) % 44);
-          const hx = 204 + Math.sin(t * 3 + i * 1.5) * 26;
+          const hx = off + 204 + Math.sin(t * 3 + i * 1.5) * 26;
           drawHeart(ctx, hx, hy, true);
         }
       }
