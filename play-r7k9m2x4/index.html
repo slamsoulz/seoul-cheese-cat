@@ -1864,7 +1864,7 @@ function drawBoss(ctx, b, t) {
   };
   const hMap = {
     king_rat: 50,
-    mackerel_cat: 28,
+    mackerel_cat: 33,
     tuxedo_cat: 72,
     jindo: 74
   };
@@ -5926,10 +5926,18 @@ class SeoulCatGame {
       ctx.font = 'bold 8.5px sans-serif';
       ctx.textAlign = 'center';
       const bobTxt = Math.sin(t * 3.5) * 1.8;
-      ctx.fillStyle = '#ffe082';
-      ctx.fillText('이제 다 친구냥♪', off + 96, floorY - 78 + bobTxt);
-      ctx.fillStyle = '#fff59d';
-      ctx.fillText('멍! 골목 다 같이 행복해! 💛', off + 386, floorY - 82 - bobTxt);
+      const drawBadge = (text, cx, cy, color) => {
+        const tw = ctx.measureText(text).width + 12;
+        ctx.fillStyle = 'rgba(10, 14, 26, 0.84)';
+        ctx.fillRect(cx - tw / 2, cy - 10, tw, 14);
+        ctx.strokeStyle = 'rgba(255, 224, 130, 0.55)';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(cx - tw / 2, cy - 10, tw, 14);
+        ctx.fillStyle = color;
+        ctx.fillText(text, cx, cy);
+      };
+      drawBadge('이제 다 친구냥♪', off + 90, floorY - 78 + bobTxt, '#ffe082');
+      drawBadge('멍! 골목 다 같이 행복해! 💛', off + 386, floorY - 82 - bobTxt, '#fff59d');
       ctx.restore();
     } else {
       drawShadow(ctx, off + 144, floorY + 2, 112, 0.36);
