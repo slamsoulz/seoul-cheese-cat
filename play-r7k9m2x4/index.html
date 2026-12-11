@@ -758,17 +758,40 @@ class SoundEngine {
     osc2.stop(now + 0.34);
   }
 
-  // 발톱 적중: 날카롭고 찰진 "챙!!" / 2타 "채앵!!"
-  clawHit(isCombo2 = false) {
+  // 발톱 적중: 날카롭고 찰진 "챙!!" / 2타 "채앵!!" / 3타 회전 피니시 "채애앵!!"
+  clawHit(comboStep = 1) {
     if (this.muted || !this.ctx) return;
-    const dur = isCombo2 ? 0.22 : 0.14;
-    // Sharp metallic slash shimmer (챙!)
-    this._playTone(isCombo2 ? 2950 : 2500, dur, 'sine', isCombo2 ? 0.12 : 0.09, 0, isCombo2 ? 1900 : 1650);
-    this._playTone(isCombo2 ? 4320 : 3740, dur * 0.85, 'triangle', isCombo2 ? 0.085 : 0.065, 0.006, 2600);
-    // Crisp claw slice air burst
-    this._playNoise(isCombo2 ? 0.09 : 0.06, isCombo2 ? 0.15 : 0.11, 2600, 11000, 0);
-    // Satisfying impact punch
-    this._playTone(isCombo2 ? 220 : 190, 0.08, 'triangle', 0.14, 0, 75);
+    const step = typeof comboStep === 'boolean' ? (comboStep ? 2 : 1) : comboStep;
+    const is3 = step >= 3;
+    const is2 = step === 2;
+    const dur = is3 ? 0.30 : (is2 ? 0.20 : 0.14);
+    this._playTone(is3 ? 3300 : (is2 ? 2900 : 2500), dur, 'sine', is3 ? 0.14 : (is2 ? 0.11 : 0.09), 0, is3 ? 2100 : 1650);
+    this._playTone(is3 ? 4850 : (is2 ? 4250 : 3740), dur * 0.85, 'triangle', is3 ? 0.10 : 0.075, 0.006, 2600);
+    if (is3) {
+      this._playTone(1760, 0.24, 'square', 0.06, 0.02, 2640);
+    }
+    this._playNoise(is3 ? 0.12 : (is2 ? 0.08 : 0.06), is3 ? 0.17 : 0.12, 2400, 11500, 0);
+    this._playTone(is3 ? 260 : 195, 0.09, 'triangle', is3 ? 0.17 : 0.13, 0, 70);
+  }
+
+  // 숨겨진 황금 방울 획득: 맑은 "딸랑~ 띠링!"
+  bellCollect() {
+    [1046, 1318, 1568, 2093].forEach((f, idx) => {
+      this._playTone(f, 0.16, 'sine', 0.09, idx * 0.045);
+    });
+  }
+
+  // 황금 치즈 피버 발동!
+  feverStart() {
+    [523, 659, 784, 1046, 1318, 1568].forEach((f, idx) => {
+      this._playTone(f, 0.12, 'square', 0.07, idx * 0.04);
+    });
+  }
+
+  // 보스 점프 바디프레스 착지 충격파!
+  bossSlam() {
+    this._playTone(130, 0.22, 'sawtooth', 0.15, 0, 42);
+    this._playNoise(0.16, 0.14, 180, 1400, 0);
   }
 
   // 허공 냥펀치: 가벼운 "슈욱!"
@@ -927,8 +950,41 @@ function drawLifeCatIcon(ctx, x, y) {
   px(ctx, x + 5, y + 7, 1, 1, '#ff85a2');
 }
 
+function drawGoldenBell(ctx, bell, t) {
+  if (bell.collected) return;
+  const cx = Math.floor(bell.x + 7);
+  const bob = Math.sin(t * 5.5 + bell.x) * 2;
+  const cy = Math.floor(bell.y + 7 + bob);
+  // Warm golden glow halo
+  ctx.fillStyle = `rgba(255, 224, 90, ${0.22 + Math.sin(t * 7) * 0.08})`;
+  ctx.beginPath();
+  ctx.arc(cx, cy, 11, 0, Math.PI * 2);
+  ctx.fill();
+  // Cute round cat collar bell!
+  ctx.fillStyle = '#6e3f00';
+  ctx.beginPath(); ctx.arc(cx, cy, 6.8, 0, Math.PI * 2); ctx.fill();
+  const g = ctx.createRadialGradient(cx - 2, cy - 2, 1, cx, cy, 6.5);
+  g.addColorStop(0, '#fff9c4');
+  g.addColorStop(0.5, '#ffd54f');
+  g.addColorStop(1, '#e68a00');
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.arc(cx, cy, 5.8, 0, Math.PI * 2); ctx.fill();
+  // Red ribbon loop on top
+  ctx.fillStyle = '#e53935';
+  ctx.fillRect(cx - 2, cy - 7.5, 4, 2.5);
+  // Classic bell slit
+  ctx.fillStyle = '#6e3f00';
+  ctx.fillRect(cx - 3.5, cy + 1, 7, 1.4);
+  ctx.beginPath(); ctx.arc(cx, cy + 2.2, 1.5, 0, Math.PI * 2); ctx.fill();
+  // Twinkle star
+  if (Math.floor(t * 7 + bell.x) % 2 === 0) {
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(cx + 5, cy - 6, 2, 2);
+  }
+}
+
 // --- Protagonist: Rocky (16-bit Indie Pixel Sprite!) ---
-function drawRocky(ctx, x, y, facing, state, t, comboStep = 1, invuln = 0, carryingKitten = false) {
+function drawRocky(ctx, x, y, facing, state, t, comboStep = 1, invuln = 0, carryingKitten = false, fever = false) {
   if (invuln > 0 && Math.floor(invuln * 20) % 2 === 0) return;
 
   const key =
@@ -945,6 +1001,18 @@ function drawRocky(ctx, x, y, facing, state, t, comboStep = 1, invuln = 0, carry
     let dy = 0;
     let rot = 0;
 
+    if (fever) {
+      // Golden Cheese Fever Aura!
+      const pulse = 18 + Math.sin(t * 16) * 3;
+      const g = ctx.createRadialGradient(cx, bottomY - 14, 4, cx, bottomY - 14, pulse);
+      g.addColorStop(0, 'rgba(255, 238, 120, 0.55)');
+      g.addColorStop(1, 'rgba(255, 160, 0, 0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(cx, bottomY - 14, pulse, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
     if (state === 'run') {
       const p = Math.sin(t * 22);
       dy = -Math.abs(p) * 2.5;
@@ -960,10 +1028,15 @@ function drawRocky(ctx, x, y, facing, state, t, comboStep = 1, invuln = 0, carry
       sy = 0.94 + Math.sin(t * 24) * 0.04;
     } else if (state === 'hurt') {
       rot = -facing * 0.18;
+    } else if (state === 'attack' && comboStep >= 3) {
+      // Dynamic 3rd-hit spin finisher tilt!
+      rot = facing * Math.sin(t * 36) * 0.22;
+      sx = 1.08;
     }
 
     ctx.save();
     if (state === 'hurt') ctx.filter = 'brightness(1.35) saturate(1.4)';
+    else if (fever) ctx.filter = 'brightness(1.16) saturate(1.25)';
     drawSpriteCenteredBottom(ctx, img, cx, bottomY + dy, 31, facing === -1, sx, sy, rot);
     ctx.restore();
 
@@ -972,27 +1045,28 @@ function drawRocky(ctx, x, y, facing, state, t, comboStep = 1, invuln = 0, carry
       drawSpriteCenteredBottom(ctx, ASSETS.cat_kitten, cx + facing * 17, bottomY - 4 + Math.sin(t * 10), 17, facing === -1);
     }
 
-    // Crisp Diagonal 3-Claw Slash Arc!
+    // Crisp 1st / 2nd / 3rd-hit Finisher Claw Slash Arc!
     if (state === 'attack') {
       ctx.save();
       ctx.translate(Math.floor(cx), Math.floor(y));
       ctx.scale(facing, 1);
-      const isStrong = comboStep === 2;
-      const glow = isStrong ? '#ff9100' : '#40e0ff';
-      const core = isStrong ? '#fff59d' : '#ffffff';
-      const r = isStrong ? 23 : 19;
+      const is3 = comboStep >= 3 || fever;
+      const is2 = comboStep === 2;
+      const glow = is3 ? '#ff6d00' : (is2 ? '#ffab00' : '#40e0ff');
+      const core = is3 ? '#fff59d' : '#ffffff';
+      const r = is3 ? 27 : (is2 ? 22 : 19);
       ctx.strokeStyle = glow;
-      ctx.lineWidth = isStrong ? 3.5 : 2.5;
+      ctx.lineWidth = is3 ? 4.2 : (is2 ? 3.2 : 2.5);
       for (let k = -1; k <= 1; k++) {
         ctx.beginPath();
-        ctx.arc(17, 9 + k * 4, r, -0.82, 0.82);
+        ctx.arc(17, 9 + k * 4.5, r, is3 ? -1.1 : -0.82, is3 ? 1.1 : 0.82);
         ctx.stroke();
       }
       ctx.strokeStyle = core;
-      ctx.lineWidth = 1.5;
+      ctx.lineWidth = is3 ? 2 : 1.5;
       for (let k = -1; k <= 1; k++) {
         ctx.beginPath();
-        ctx.arc(18, 9 + k * 4, r - 1, -0.72, 0.72);
+        ctx.arc(18, 9 + k * 4.5, r - 1, is3 ? -0.95 : -0.72, is3 ? 0.95 : 0.72);
         ctx.stroke();
       }
       ctx.restore();
@@ -2069,6 +2143,20 @@ function drawProjectile(ctx, p) {
     ctx.beginPath();
     ctx.arc(x + p.w / 2 - 3, y + p.h / 2, p.w / 2 - 2, -0.75, 0.75);
     ctx.stroke();
+  } else if (p.kind === 'shockwave') {
+    // Low ground shockwave from Tuxedo Body-Press or Jindo Rage Slam!
+    ctx.fillStyle = p.color || '#ffab40';
+    ctx.beginPath();
+    ctx.moveTo(x, y + p.h);
+    ctx.quadraticCurveTo(x + p.w / 2, y - 3, x + p.w, y + p.h);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#fff9c4';
+    ctx.beginPath();
+    ctx.moveTo(x + 3, y + p.h);
+    ctx.quadraticCurveTo(x + p.w / 2, y + 3, x + p.w - 3, y + p.h);
+    ctx.closePath();
+    ctx.fill();
   }
 }
 
@@ -2558,7 +2646,7 @@ function drawPlatform(ctx, p, stageIdx) {
 
 
 // === stages.js ===
-// 《치즈냥 서울대모험》 4-Stage Seoul Level Definitions
+// 《치즈냥 서울대모험》 v2 — 2x Length 4-Stage Seoul Levels, Ambush Zones & 3 Hidden Golden Bells
 
 const GROUND_Y = 224;
 const CANVAS_W = 480;
@@ -2573,7 +2661,7 @@ const STAGE_META = [
     bgm: 'stage1',
     bossName: '대왕 시궁쥐',
     bossKind: 'king_rat',
-    bossHp: 8,
+    bossHp: 9,
     foods: ['anchovy', 'odeng_piece'],
     foodNames: { anchovy: '멸치', odeng_piece: '어묵' }
   },
@@ -2585,7 +2673,7 @@ const STAGE_META = [
     bgm: 'stage2',
     bossName: '날쌘 고등어냥',
     bossKind: 'mackerel_cat',
-    bossHp: 12,
+    bossHp: 13,
     foods: ['mackerel', 'odeng_skewer'],
     foodNames: { mackerel: '고등어', odeng_skewer: '어묵꼬치' }
   },
@@ -2597,7 +2685,7 @@ const STAGE_META = [
     bgm: 'stage3',
     bossName: '덩치 턱시도냥',
     bossKind: 'tuxedo_cat',
-    bossHp: 16,
+    bossHp: 17,
     foods: ['drumstick', 'fries'],
     foodNames: { drumstick: '닭다리', fries: '감자튀김' }
   },
@@ -2632,16 +2720,16 @@ function makeContainer(x, y, kind, drop, surpriseMouse = false) {
 
 function makeEnemy(x, y, kind, speedMult = 1) {
   const specs = {
-    roach:        { w: 14, h: 10, hp: 1, spd: 58, pts: 80, flying: false },
-    moth:         { w: 14, h: 12, hp: 1, spd: 46, pts: 100, flying: true, amp: 14 },
-    fly:          { w: 14, h: 12, hp: 1, spd: 54, pts: 100, flying: true, amp: 18 },
-    mouse:        { w: 18, h: 13, hp: 1, spd: 72, pts: 120, flying: false },
-    rat:          { w: 22, h: 18, hp: 2, spd: 64, pts: 180, flying: false },
-    can:          { w: 12, h: 12, hp: 1, spd: 95, pts: 110, flying: false, rolling: true },
-    cicada:       { w: 16, h: 11, hp: 1, spd: 120, pts: 130, flying: true, perched: true },
-    seagull:      { w: 22, h: 14, hp: 1, spd: 76, pts: 150, flying: true, hasFries: true },
-    crow:         { w: 22, h: 14, hp: 2, spd: 86, pts: 200, flying: true, swooper: true },
-    rival_kitten: { w: 20, h: 18, hp: 2, spd: 80, pts: 220, flying: false }
+    roach:        { w: 15, h: 11, hp: 1, spd: 62, pts: 80, flying: false },
+    moth:         { w: 16, h: 14, hp: 1, spd: 50, pts: 100, flying: true, amp: 14 },
+    fly:          { w: 15, h: 13, hp: 1, spd: 58, pts: 100, flying: true, amp: 18 },
+    mouse:        { w: 19, h: 14, hp: 1, spd: 76, pts: 120, flying: false },
+    rat:          { w: 23, h: 19, hp: 2, spd: 68, pts: 180, flying: false },
+    can:          { w: 13, h: 12, hp: 1, spd: 98, pts: 110, flying: false, rolling: true },
+    cicada:       { w: 16, h: 11, hp: 1, spd: 125, pts: 130, flying: true, perched: true },
+    seagull:      { w: 22, h: 14, hp: 1, spd: 80, pts: 150, flying: true, hasFries: true },
+    crow:         { w: 22, h: 14, hp: 2, spd: 90, pts: 200, flying: true, swooper: true },
+    rival_kitten: { w: 21, h: 19, hp: 2, spd: 84, pts: 220, flying: false }
   };
   const s = specs[kind];
   return {
@@ -2667,14 +2755,20 @@ function makeEnemy(x, y, kind, speedMult = 1) {
     hurtTimer: 0,
     dead: false,
     phase: Math.random() * Math.PI * 2,
-    patrolMin: x - 90,
-    patrolMax: x + 90
+    patrolMin: x - 95,
+    patrolMax: x + 95
   };
+}
+
+function makeBell(x, y) {
+  return { x, y, w: 14, h: 14, collected: false };
 }
 
 function buildStage(stageIdx, speedMult = 1, forceCatMom = false) {
   const meta = STAGE_META[stageIdx];
-  const arenaX = [1380, 1460, 1540, 1620][stageIdx];
+  // 2x longer stages (~45-70s normal section + ambush wave + boss fight!)
+  const arenaX = [2560, 2700, 2840, 2980][stageIdx];
+  const ambushX = [1240, 1320, 1400, 1460][stageIdx];
   const levelEnd = arenaX + CANVAS_W;
 
   const platforms = [];
@@ -2682,118 +2776,193 @@ function buildStage(stageIdx, speedMult = 1, forceCatMom = false) {
   const enemies = [];
   const hazards = [];
   const foods = [];
+  const bells = [];
 
-  // Guaranteed reachable vertical tiers (Rocky jump apex = ~70px):
-  // Tier 1 (1단 점프대): y = 174 (50px above GROUND_Y 224)
-  // Tier 2 (2단 점프대): y = 126 (48px above Tier 1 — always paired with a nearby Tier 1!)
-  const T1 = 174;
-  const T2 = 126;
+  // Guaranteed reachable vertical tiers (Rocky jump apex = 71.5px):
+  const T1 = 174; // 50px above ground
+  const T2 = 126; // 48px above T1
+
+  // Common Boss Arena tactical platforms (Left/Right T1 + Center T2)
+  const addBossPlatforms = (h) => {
+    platforms.push(
+      { x: arenaX + 50,  y: T1, w: 80, h },
+      { x: arenaX + 350, y: T1, w: 80, h },
+      { x: arenaX + 194, y: T2, w: 92, h }
+    );
+  };
 
   if (stageIdx === 0) {
     // 1판: 맑은 낮 · 서울 주택가 빌라 골목
     platforms.push(
-      // Cluster A: 1단 -> 2단 (에어컨 실외기 -> 2층 베란다, 위쪽에 길냥이 급식소 + 나방 격추!)
-      { x: 250, y: T1, w: 72, h: 12 },
-      { x: 342, y: T2, w: 80, h: 12 },
-      // Cluster B: 1단(생쥐 회피용) -> 2단 -> 1단(내려오는 길)
-      { x: 640, y: T1, w: 70, h: 12 },
-      { x: 730, y: T2, w: 84, h: 12 },
-      { x: 834, y: T1, w: 68, h: 12 },
-      // Cluster C: 보스존 직전 1단 -> 2단 보너스 루트
-      { x: 1050, y: T1, w: 74, h: 12 },
-      { x: 1144, y: T2, w: 82, h: 12 },
-      // Boss Arena: 좌·우 1단 발판 + 중앙 2단 안전대!
-      { x: arenaX + 54,  y: T1, w: 74, h: 12 },
-      { x: arenaX + 352, y: T1, w: 74, h: 12 },
-      { x: arenaX + 196, y: T2, w: 88, h: 12 }
+      // Zone 1 (0 ~ 1240)
+      { x: 240, y: T1, w: 74, h: 12 },
+      { x: 336, y: T2, w: 82, h: 12 },
+      { x: 640, y: T1, w: 72, h: 12 },
+      { x: 734, y: T2, w: 86, h: 12 },
+      { x: 844, y: T1, w: 72, h: 12 },
+      // Ambush Zone (1240 ~ 1720)
+      { x: ambushX + 75,  y: T1, w: 76, h: 12 },
+      { x: ambushX + 325, y: T1, w: 76, h: 12 },
+      { x: ambushX + 198, y: T2, w: 84, h: 12 },
+      // Zone 2 (1720 ~ 2560)
+      { x: 1840, y: T1, w: 74, h: 12 },
+      { x: 1938, y: T2, w: 84, h: 12 },
+      { x: 2180, y: T1, w: 74, h: 12 },
+      { x: 2278, y: T2, w: 86, h: 12 }
     );
+    addBossPlatforms(12);
+
+    // 3 Hidden Golden Bells!
+    bells.push(
+      makeBell(370, T2 - 22),
+      makeBell(ambushX + 233, T2 - 22),
+      makeBell(2314, T2 - 22)
+    );
+
     containers.push(
       makeContainer(155, GROUND_Y - 24, 'trash_bag', 'anchovy'),
-      makeContainer(368, T2 - 24, 'feed_bowl', 'odeng_piece'),        // 2단 보물 급식소!
+      makeContainer(364, T2 - 24, 'feed_bowl', 'odeng_piece'),
       makeContainer(530, GROUND_Y - 24, 'trash_bag', 'odeng_piece', true),
-      makeContainer(758, T2 - 24, 'feed_bowl', 'anchovy'),            // 2단 보물 급식소!
-      makeContainer(945, GROUND_Y - 24, 'trash_bag', 'anchovy', true),
-      makeContainer(1170, T2 - 24, 'feed_bowl', 'odeng_piece'),       // 2단 보너스!
-      makeContainer(1275, GROUND_Y - 24, 'trash_bag', 'anchovy')
+      makeContainer(764, T2 - 24, 'feed_bowl', 'anchovy'),
+      makeContainer(975, GROUND_Y - 24, 'trash_bag', 'anchovy', true),
+      makeContainer(1140, GROUND_Y - 24, 'trash_bag', 'odeng_piece'),
+      // Zone 2
+      makeContainer(1770, GROUND_Y - 24, 'trash_bag', 'anchovy'),
+      makeContainer(1966, T2 - 24, 'feed_bowl', 'odeng_piece'),
+      makeContainer(2090, GROUND_Y - 24, 'trash_bag', 'anchovy', true),
+      makeContainer(2305, T2 - 24, 'feed_bowl', 'odeng_piece'),
+      makeContainer(2420, GROUND_Y - 24, 'trash_bag', 'anchovy')
     );
+
     enemies.push(
-      makeEnemy(290, GROUND_Y, 'roach', speedMult),
-      makeEnemy(380, T2 - 28, 'moth', speedMult),      // 2단 점프대에서 격추!
-      makeEnemy(565, GROUND_Y, 'mouse', speedMult),
+      makeEnemy(285, GROUND_Y, 'roach', speedMult),
+      makeEnemy(380, T2 - 28, 'moth', speedMult),
+      makeEnemy(550, GROUND_Y, 'mouse', speedMult),
       makeEnemy(690, GROUND_Y, 'roach', speedMult),
-      makeEnemy(770, T2 - 30, 'moth', speedMult),      // 2단 점프대 위 순찰!
-      makeEnemy(910, GROUND_Y, 'mouse', speedMult),
-      makeEnemy(1100, GROUND_Y, 'mouse', speedMult),
-      makeEnemy(1185, T2 - 26, 'moth', speedMult)
+      makeEnemy(775, T2 - 30, 'moth', speedMult),
+      makeEnemy(905, GROUND_Y, 'mouse', speedMult),
+      makeEnemy(1045, GROUND_Y, 'roach', speedMult),
+      makeEnemy(1110, T1 - 24, 'moth', speedMult),
+      // Zone 2
+      makeEnemy(1810, GROUND_Y, 'mouse', speedMult),
+      makeEnemy(1895, GROUND_Y, 'roach', speedMult),
+      makeEnemy(1980, T2 - 28, 'moth', speedMult),
+      makeEnemy(2065, GROUND_Y, 'rat', speedMult),
+      makeEnemy(2195, GROUND_Y, 'mouse', speedMult),
+      makeEnemy(2315, T2 - 28, 'moth', speedMult),
+      makeEnemy(2390, GROUND_Y, 'mouse', speedMult),
+      makeEnemy(2455, GROUND_Y, 'roach', speedMult)
     );
   } else if (stageIdx === 1) {
-    // 2판: 비 오는 오후 · 전통시장·포장마차 (구르는 깡통을 1단/2단 천막 위로 피하고 공중 파리 격추!)
+    // 2판: 비 오는 오후 · 전통시장·포장마차
     platforms.push(
-      // Cluster A: 1단 아이스박스 -> 2단 포장마차 천막
+      // Zone 1
       { x: 230, y: T1, w: 78, h: 13 },
       { x: 330, y: T2, w: 86, h: 13 },
-      // Cluster B: 시장 지붕 연속 점프 (구르는 깡통 구간 위 안전 루트!)
-      { x: 610, y: T1, w: 78, h: 13 },
-      { x: 710, y: T2, w: 88, h: 13 },
-      { x: 822, y: T1, w: 78, h: 13 },
-      // Cluster C: 1단 -> 2단 생선가게 위
-      { x: 1080, y: T1, w: 78, h: 13 },
-      { x: 1180, y: T2, w: 88, h: 13 },
-      // Boss Arena (고등어냥과 발판 공중전!)
-      { x: arenaX + 52,  y: T1, w: 80, h: 13 },
-      { x: arenaX + 348, y: T1, w: 80, h: 13 },
-      { x: arenaX + 194, y: T2, w: 92, h: 13 }
+      { x: 630, y: T1, w: 78, h: 13 },
+      { x: 730, y: T2, w: 88, h: 13 },
+      { x: 842, y: T1, w: 78, h: 13 },
+      { x: 1070, y: T1, w: 76, h: 13 },
+      // Ambush Zone
+      { x: ambushX + 70,  y: T1, w: 80, h: 13 },
+      { x: ambushX + 330, y: T1, w: 80, h: 13 },
+      { x: ambushX + 196, y: T2, w: 88, h: 13 },
+      // Zone 2
+      { x: 1900, y: T1, w: 78, h: 13 },
+      { x: 2002, y: T2, w: 88, h: 13 },
+      { x: 2280, y: T1, w: 78, h: 13 },
+      { x: 2382, y: T2, w: 88, h: 13 }
     );
+    addBossPlatforms(13);
+
+    bells.push(
+      makeBell(366, T2 - 22),
+      makeBell(ambushX + 232, T2 - 22),
+      makeBell(2420, T2 - 22)
+    );
+
     containers.push(
       makeContainer(145, GROUND_Y - 24, 'fish_box', 'mackerel'),
-      makeContainer(360, T2 - 24, 'pocha_table', 'odeng_skewer'),     // 2단 천막 위 어묵!
-      makeContainer(495, GROUND_Y - 24, 'fish_box', 'mackerel'),
-      makeContainer(740, T2 - 24, 'fish_box', 'mackerel'),            // 2단 보너스 생선!
-      makeContainer(970, GROUND_Y - 24, 'pocha_table', 'odeng_skewer'),
-      makeContainer(1210, T2 - 24, 'fish_box', 'mackerel'),           // 2단 보너스 생선!
-      makeContainer(1320, GROUND_Y - 24, 'pocha_table', 'odeng_skewer')
+      makeContainer(360, T2 - 24, 'pocha_table', 'odeng_skewer'),
+      makeContainer(505, GROUND_Y - 24, 'fish_box', 'mackerel'),
+      makeContainer(760, T2 - 24, 'fish_box', 'mackerel'),
+      makeContainer(975, GROUND_Y - 24, 'pocha_table', 'odeng_skewer'),
+      makeContainer(1180, GROUND_Y - 24, 'fish_box', 'mackerel'),
+      // Zone 2
+      makeContainer(1855, GROUND_Y - 24, 'pocha_table', 'odeng_skewer'),
+      makeContainer(2032, T2 - 24, 'fish_box', 'mackerel'),
+      makeContainer(2175, GROUND_Y - 24, 'fish_box', 'mackerel'),
+      makeContainer(2412, T2 - 24, 'pocha_table', 'odeng_skewer'),
+      makeContainer(2545, GROUND_Y - 24, 'fish_box', 'mackerel')
     );
-    [295, 560, 910, 1265, arenaX + 215].forEach((pxPos) => {
+
+    [295, 560, 920, 1230, 1950, 2240, 2500, arenaX + 215].forEach((pxPos) => {
       hazards.push({ kind: 'puddle', x: pxPos, y: GROUND_Y - 2, w: 46, h: 6, splashed: false });
     });
+
     enemies.push(
       makeEnemy(365, T2 - 28, 'fly', speedMult),
       makeEnemy(465, GROUND_Y, 'rat', speedMult),
-      makeEnemy(640, GROUND_Y, 'can', speedMult),      // 1단·2단 위로 피하기!
-      makeEnemy(750, T2 - 30, 'fly', speedMult),
-      makeEnemy(885, GROUND_Y, 'rat', speedMult),
-      makeEnemy(1050, GROUND_Y, 'can', speedMult),
-      makeEnemy(1160, GROUND_Y, 'rat', speedMult),
-      makeEnemy(1225, T2 - 26, 'fly', speedMult)
+      makeEnemy(650, GROUND_Y, 'can', speedMult),
+      makeEnemy(770, T2 - 30, 'fly', speedMult),
+      makeEnemy(895, GROUND_Y, 'rat', speedMult),
+      makeEnemy(1040, GROUND_Y, 'mouse', speedMult),
+      makeEnemy(1140, T1 - 26, 'fly', speedMult),
+      makeEnemy(1210, GROUND_Y, 'rat', speedMult),
+      // Zone 2
+      makeEnemy(1880, GROUND_Y, 'rat', speedMult),
+      makeEnemy(1990, GROUND_Y, 'can', speedMult),
+      makeEnemy(2040, T2 - 28, 'fly', speedMult),
+      makeEnemy(2150, GROUND_Y, 'rat', speedMult),
+      makeEnemy(2270, GROUND_Y, 'mouse', speedMult),
+      makeEnemy(2420, T2 - 28, 'fly', speedMult),
+      makeEnemy(2490, GROUND_Y, 'rat', speedMult),
+      makeEnemy(2580, GROUND_Y, 'rival_kitten', speedMult)
     );
   } else if (stageIdx === 2) {
-    // 3판: 노을 지는 저녁 · 한강공원 (따릉이·분수 피신처 + 2단 정자 위 갈매기 격추!)
+    // 3판: 노을 지는 저녁 · 한강공원
     platforms.push(
-      // Cluster A: 공원 벤치(1단) -> 정자 지붕(2단, 갈매기 감튀 사냥!)
+      // Zone 1
       { x: 255, y: T1, w: 78, h: 12 },
       { x: 355, y: T2, w: 88, h: 12 },
-      // Cluster B: 바닥 분수 위 1단 -> 2단 -> 1단 안전 다리!
-      { x: 645, y: T1, w: 76, h: 12 },
-      { x: 745, y: T2, w: 90, h: 12 },
-      { x: 858, y: T1, w: 76, h: 12 },
-      // Cluster C: 1단 -> 2단 한강 피크닉 데크
-      { x: 1110, y: T1, w: 78, h: 12 },
-      { x: 1210, y: T2, w: 88, h: 12 },
-      // Boss Arena (턱시도냥 하악 음파 회피용 1단+2단!)
-      { x: arenaX + 54,  y: T1, w: 78, h: 12 },
-      { x: arenaX + 348, y: T1, w: 78, h: 12 },
-      { x: arenaX + 196, y: T2, w: 88, h: 12 }
+      { x: 650, y: T1, w: 76, h: 12 },
+      { x: 750, y: T2, w: 90, h: 12 },
+      { x: 864, y: T1, w: 76, h: 12 },
+      { x: 1120, y: T1, w: 78, h: 12 },
+      // Ambush Zone
+      { x: ambushX + 70,  y: T1, w: 80, h: 12 },
+      { x: ambushX + 330, y: T1, w: 80, h: 12 },
+      { x: ambushX + 196, y: T2, w: 88, h: 12 },
+      // Zone 2
+      { x: 1980, y: T1, w: 78, h: 12 },
+      { x: 2082, y: T2, w: 88, h: 12 },
+      { x: 2370, y: T1, w: 78, h: 12 },
+      { x: 2472, y: T2, w: 90, h: 12 }
     );
+    addBossPlatforms(12);
+
+    bells.push(
+      makeBell(392, T2 - 22),
+      makeBell(ambushX + 232, T2 - 22),
+      makeBell(2510, T2 - 22)
+    );
+
     containers.push(
       makeContainer(160, GROUND_Y - 24, 'picnic_box', 'drumstick'),
-      makeContainer(386, T2 - 24, 'picnic_box', 'drumstick'),         // 2단 정자 위 닭다리!
-      makeContainer(535, GROUND_Y - 24, 'recycle_bin', 'fries'),
-      makeContainer(776, T2 - 24, 'picnic_box', 'drumstick'),         // 2단 분수 위 닭다리!
-      makeContainer(1005, GROUND_Y - 24, 'recycle_bin', 'fries'),
-      makeContainer(1240, T2 - 24, 'picnic_box', 'drumstick')
+      makeContainer(386, T2 - 24, 'picnic_box', 'drumstick'),
+      makeContainer(540, GROUND_Y - 24, 'recycle_bin', 'fries'),
+      makeContainer(782, T2 - 24, 'picnic_box', 'drumstick'),
+      makeContainer(1020, GROUND_Y - 24, 'recycle_bin', 'fries'),
+      makeContainer(1255, GROUND_Y - 24, 'picnic_box', 'drumstick'),
+      // Zone 2
+      makeContainer(1930, GROUND_Y - 24, 'recycle_bin', 'fries'),
+      makeContainer(2112, T2 - 24, 'picnic_box', 'drumstick'),
+      makeContainer(2280, GROUND_Y - 24, 'recycle_bin', 'fries'),
+      makeContainer(2504, T2 - 24, 'picnic_box', 'drumstick'),
+      makeContainer(2675, GROUND_Y - 24, 'recycle_bin', 'fries')
     );
-    // Ground fountains placed right beneath/beside platform routes so jumping up pays off!
-    [475, 780, 1060].forEach((fx, idx) => {
+
+    [475, 785, 1080, 2040, 2340, 2610].forEach((fx, idx) => {
       hazards.push({
         kind: 'fountain',
         x: fx,
@@ -2801,49 +2970,75 @@ function buildStage(stageIdx, speedMult = 1, forceCatMom = false) {
         w: 22,
         maxH: 56,
         jetH: 0,
-        timer: idx * 1.1,
+        timer: idx * 0.95,
         active: false,
         warn: false
       });
     });
+
     enemies.push(
       makeEnemy(300, T1 - 24, 'cicada', speedMult),
-      makeEnemy(395, T2 - 34, 'seagull', speedMult),   // 2단 위에서 냥펀치 격추!
+      makeEnemy(395, T2 - 34, 'seagull', speedMult),
       makeEnemy(590, GROUND_Y, 'rat', speedMult),
-      makeEnemy(785, T2 - 34, 'seagull', speedMult),
-      makeEnemy(960, T1 - 24, 'cicada', speedMult),
-      makeEnemy(1090, GROUND_Y, 'rat', speedMult),
-      makeEnemy(1250, T2 - 34, 'seagull', speedMult),
-      makeEnemy(1395, GROUND_Y, 'rat', speedMult)
+      makeEnemy(790, T2 - 34, 'seagull', speedMult),
+      makeEnemy(965, T1 - 24, 'cicada', speedMult),
+      makeEnemy(1100, GROUND_Y, 'rat', speedMult),
+      makeEnemy(1240, T2 - 30, 'seagull', speedMult),
+      makeEnemy(1310, GROUND_Y, 'rival_kitten', speedMult),
+      // Zone 2
+      makeEnemy(1960, GROUND_Y, 'rat', speedMult),
+      makeEnemy(2120, T2 - 34, 'seagull', speedMult),
+      makeEnemy(2235, T1 - 24, 'cicada', speedMult),
+      makeEnemy(2315, GROUND_Y, 'rival_kitten', speedMult),
+      makeEnemy(2450, GROUND_Y, 'rat', speedMult),
+      makeEnemy(2515, T2 - 34, 'seagull', speedMult),
+      makeEnemy(2640, GROUND_Y, 'rat', speedMult),
+      makeEnemy(2710, GROUND_Y, 'rival_kitten', speedMult)
     );
   } else {
-    // 4판: 네온 밤거리 → 야경 공터 (배달 오토바이·맨홀 증기 피하고 2단 간판 어닝에서 까마귀 격추!)
+    // 4판: 네온 밤거리 → 야경 공터 (백구 진돗개 최종 결전!)
     platforms.push(
-      // Cluster A: 편의점 파라솔(1단) -> 네온 간판 어닝(2단)
+      // Zone 1
       { x: 245, y: T1, w: 80, h: 12 },
       { x: 348, y: T2, w: 88, h: 12 },
-      // Cluster B: 맨홀 증기 위 1단 -> 2단 -> 1단 안전 루트
-      { x: 660, y: T1, w: 78, h: 12 },
-      { x: 762, y: T2, w: 92, h: 12 },
-      { x: 878, y: T1, w: 78, h: 12 },
-      // Cluster C: 1단 -> 2단 야식 보너스 구간
+      { x: 665, y: T1, w: 78, h: 12 },
+      { x: 768, y: T2, w: 92, h: 12 },
+      { x: 884, y: T1, w: 78, h: 12 },
       { x: 1150, y: T1, w: 80, h: 12 },
-      { x: 1254, y: T2, w: 88, h: 12 },
-      // Boss Arena (백구 진돗개 돌진·짖기 회피 + 2단 고지대 전술!)
-      { x: arenaX + 52,  y: T1, w: 80, h: 12 },
-      { x: arenaX + 348, y: T1, w: 80, h: 12 },
-      { x: arenaX + 194, y: T2, w: 92, h: 12 }
+      // Ambush Zone
+      { x: ambushX + 70,  y: T1, w: 80, h: 12 },
+      { x: ambushX + 330, y: T1, w: 80, h: 12 },
+      { x: ambushX + 196, y: T2, w: 88, h: 12 },
+      // Zone 2
+      { x: 2060, y: T1, w: 80, h: 12 },
+      { x: 2164, y: T2, w: 90, h: 12 },
+      { x: 2470, y: T1, w: 80, h: 12 },
+      { x: 2574, y: T2, w: 90, h: 12 }
     );
+    addBossPlatforms(12);
+
+    bells.push(
+      makeBell(386, T2 - 22),
+      makeBell(ambushX + 232, T2 - 22),
+      makeBell(2612, T2 - 22)
+    );
+
     containers.push(
       makeContainer(150, GROUND_Y - 24, 'cvs_table', 'samgak'),
-      makeContainer(378, T2 - 24, 'cvs_table', 'ramen'),              // 2단 어닝 위 컵라면!
-      makeContainer(535, GROUND_Y - 24, 'vending', 'ramen'),
-      makeContainer(794, T2 - 24, 'cvs_table', 'samgak'),             // 2단 어닝 위 삼각김밥!
-      makeContainer(1030, GROUND_Y - 24, 'vending', 'samgak'),
-      makeContainer(1284, T2 - 24, 'cvs_table', 'ramen'),             // 2단 보너스 컵라면!
-      makeContainer(1420, GROUND_Y - 24, 'trash_bag', 'samgak')
+      makeContainer(378, T2 - 24, 'cvs_table', 'ramen'),
+      makeContainer(540, GROUND_Y - 24, 'vending', 'ramen'),
+      makeContainer(798, T2 - 24, 'cvs_table', 'samgak'),
+      makeContainer(1045, GROUND_Y - 24, 'vending', 'samgak'),
+      makeContainer(1310, GROUND_Y - 24, 'trash_bag', 'ramen'),
+      // Zone 2
+      makeContainer(2015, GROUND_Y - 24, 'cvs_table', 'samgak'),
+      makeContainer(2195, T2 - 24, 'cvs_table', 'ramen'),
+      makeContainer(2365, GROUND_Y - 24, 'vending', 'samgak'),
+      makeContainer(2604, T2 - 24, 'cvs_table', 'ramen'),
+      makeContainer(2805, GROUND_Y - 24, 'trash_bag', 'samgak')
     );
-    [475, 800, 1110].forEach((sx, idx) => {
+
+    [475, 805, 1120, 2115, 2435, 2735].forEach((sx, idx) => {
       hazards.push({
         kind: 'steam',
         x: sx,
@@ -2851,26 +3046,53 @@ function buildStage(stageIdx, speedMult = 1, forceCatMom = false) {
         w: 24,
         maxH: 54,
         jetH: 0,
-        timer: idx * 0.9,
+        timer: idx * 0.85,
         active: false,
         warn: false
       });
     });
+
     enemies.push(
       makeEnemy(305, GROUND_Y, 'rat', speedMult * 1.1),
-      makeEnemy(390, T2 - 32, 'crow', speedMult),      // 2단에서 급강하 까마귀 격추!
+      makeEnemy(390, T2 - 32, 'crow', speedMult),
       makeEnemy(600, GROUND_Y, 'rival_kitten', speedMult),
-      makeEnemy(805, T2 - 32, 'crow', speedMult),
-      makeEnemy(985, GROUND_Y, 'rat', speedMult * 1.1),
+      makeEnemy(810, T2 - 32, 'crow', speedMult),
+      makeEnemy(990, GROUND_Y, 'rat', speedMult * 1.1),
       makeEnemy(1135, GROUND_Y, 'rival_kitten', speedMult),
-      makeEnemy(1295, T2 - 32, 'crow', speedMult),
-      makeEnemy(1465, GROUND_Y, 'rival_kitten', speedMult)
+      makeEnemy(1290, T2 - 32, 'crow', speedMult),
+      makeEnemy(1365, GROUND_Y, 'rat', speedMult * 1.1),
+      // Zone 2
+      makeEnemy(2040, GROUND_Y, 'rival_kitten', speedMult),
+      makeEnemy(2205, T2 - 32, 'crow', speedMult),
+      makeEnemy(2320, GROUND_Y, 'rat', speedMult * 1.1),
+      makeEnemy(2455, GROUND_Y, 'rival_kitten', speedMult),
+      makeEnemy(2615, T2 - 32, 'crow', speedMult),
+      makeEnemy(2710, GROUND_Y, 'rat', speedMult * 1.1),
+      makeEnemy(2820, GROUND_Y, 'rival_kitten', speedMult),
+      makeEnemy(2860, T1 - 30, 'crow', speedMult)
     );
   }
 
-  // Fixed Golden Tuna Can (+1 HP) perched nicely right before boss gate!
+  // Ambush Wave definition (Metal Slug style mid-stage lock -> defeat wave -> "GO! ▶" + checkpoint!)
+  const ambushQueues = [
+    ['mouse', 'moth', 'mouse', 'rat', 'moth'],
+    ['rat', 'fly', 'rat', 'rival_kitten', 'fly'],
+    ['rat', 'seagull', 'rival_kitten', 'rat', 'cicada'],
+    ['rival_kitten', 'crow', 'rat', 'rival_kitten', 'crow']
+  ];
+  const ambush = {
+    x: ambushX,
+    endX: ambushX + CANVAS_W,
+    active: false,
+    cleared: false,
+    spawnTimer: 0.4,
+    queue: ambushQueues[stageIdx].slice(),
+    spawned: []
+  };
+
+  // Fixed Golden Tuna Can (+1 HP) right before boss gate!
   foods.push({
-    x: arenaX - 74,
+    x: arenaX - 78,
     y: GROUND_Y - 14,
     w: 14,
     h: 12,
@@ -2882,11 +3104,11 @@ function buildStage(stageIdx, speedMult = 1, forceCatMom = false) {
     grounded: true
   });
 
-  // Rare Kind Cat-Mom NPC (Full HP! Much rarer than Golden Tuna: ~30% chance)
+  // Rare Kind Cat-Mom NPC (Full HP! Much rarer than tuna can: ~30% chance)
   let catMom = null;
   if (forceCatMom || Math.random() < 0.30) {
     catMom = {
-      x: Math.floor(arenaX * 0.56),
+      x: ambushX + CANVAS_W + 140,
       y: GROUND_Y - 30,
       w: 26,
       h: 30,
@@ -2894,7 +3116,6 @@ function buildStage(stageIdx, speedMult = 1, forceCatMom = false) {
     };
   }
 
-  // Boss entity (spawns/activates when Rocky enters boss arena)
   const bossDims = {
     king_rat:     { w: 40, h: 36 },
     mackerel_cat: { w: 36, h: 34 },
@@ -2916,11 +3137,14 @@ function buildStage(stageIdx, speedMult = 1, forceCatMom = false) {
     maxHp: meta.bossHp,
     active: false,
     defeated: false,
+    defeatTimer: 0,
     state: 'idle',
-    stateTimer: 1.0,
+    stateTimer: 0.9,
     telegraph: 0,
     hurtTimer: 0,
-    patternIdx: 0
+    patternIdx: 0,
+    subCount: 0,
+    wantsPlatform: false
   };
 
   return {
@@ -2928,15 +3152,18 @@ function buildStage(stageIdx, speedMult = 1, forceCatMom = false) {
     stageIdx,
     arenaX,
     levelEnd,
+    checkpointX: 44,
+    ambush,
     platforms,
     containers,
     enemies,
     hazards,
     foods,
+    bells,
     catMom,
     boss,
     projectiles: [],
-    vehicleTimer: stageIdx >= 2 ? 4.2 : 999,
+    vehicleTimer: stageIdx >= 2 ? 4.4 : 999,
     vehicleWarn: 0,
     activeVehicle: null
   };
@@ -2983,6 +3210,13 @@ class SeoulCatGame {
     this.lives = MAX_LIVES;
     this.adReviveUsed = false;
     this.catMomSeenInRun = false;
+
+    // Combo, Fever & Collectibles
+    this.combo = 0;
+    this.comboTimer = 0;
+    this.feverTimer = 0;
+    this.bellsCollected = 0;
+    this.goArrowTimer = 0;
 
     // Juice
     this.shakeTimer = 0;
@@ -3042,6 +3276,8 @@ class SeoulCatGame {
       attackCooldown: 0,
       comboStep: 1,
       comboWindow: 0,
+      airHoverUsed: false,
+      airHoverTimer: 0,
       hitTargetsThisSwing: new Set(),
       eatTimer: 0,
       hurtTimer: 0
@@ -3093,6 +3329,11 @@ class SeoulCatGame {
     this.shakeTimer = 0;
     this.shakeMag = 0;
     this.hitstop = 0;
+    this.combo = 0;
+    this.comboTimer = 0;
+    this.feverTimer = 0;
+    this.bellsCollected = 0;
+    this.goArrowTimer = 0;
     this.particles = [];
     this.popups = [];
     this.bannerText = this.stage.meta.title;
@@ -3102,19 +3343,24 @@ class SeoulCatGame {
   }
 
   _respawnCurrentStage() {
-    const inBoss = this.stage.boss.active && !this.stage.boss.defeated;
-    const spawnX = inBoss ? this.stage.arenaX + 26 : Math.max(44, this.player.x - 110);
+    const s = this.stage;
+    const inBoss = s.boss.active && !s.boss.defeated;
+    const inAmbush = s.ambush.active && !s.ambush.cleared;
+    const spawnX = inBoss ? s.arenaX + 26 : (inAmbush ? s.ambush.x + 26 : Math.max(s.checkpointX, this.player.x - 120));
     const p = this._createPlayer(spawnX);
     p.invuln = 2.0;
     this.player = p;
-    this.stage.projectiles = [];
+    this.combo = 0;
+    this.comboTimer = 0;
+    this.feverTimer = 0;
+    s.projectiles = [];
     if (inBoss) {
-      this.stage.boss.x = this.stage.arenaX + CANVAS_W - 96;
-      this.stage.boss.y = GROUND_Y - this.stage.boss.h;
-      this.stage.boss.vx = 0;
-      this.stage.boss.vy = 0;
-      this.stage.boss.state = 'idle';
-      this.stage.boss.stateTimer = 0.8;
+      s.boss.x = s.arenaX + CANVAS_W - 96;
+      s.boss.y = GROUND_Y - s.boss.h;
+      s.boss.vx = 0;
+      s.boss.vy = 0;
+      s.boss.state = 'idle';
+      s.boss.stateTimer = 0.85;
     }
     this._addPopup(p.x + 10, p.y - 10, `남은 목숨 ${this.lives}`, '#ffe082');
   }
@@ -3387,10 +3633,23 @@ class SeoulCatGame {
 
   // --- Effects Helpers ---
   _addScore(pts, x, y, label = '') {
-    const mult = SPEED_TIERS[this.speedTier].scoreMult;
-    const total = pts * mult;
+    const mult = SPEED_TIERS[this.speedTier].scoreMult * (this.feverTimer > 0 ? 1.5 : 1);
+    const total = Math.round(pts * mult);
     this.score += total;
-    this._addPopup(x, y, label ? `${label} +${total}` : `+${total}`, '#fff59d');
+    this._addPopup(x, y, label ? `${label} +${total}` : `+${total}`, this.feverTimer > 0 ? '#ffd54f' : '#fff59d');
+  }
+
+  _bumpCombo(x, y) {
+    this.combo++;
+    this.comboTimer = 4.0;
+    if (this.combo > 0 && this.combo % 5 === 0) {
+      this.feverTimer = 5.5;
+      this.sound.feverStart();
+      this._addPopup(x, y - 18, `✨ ${this.combo}콤보! 치즈 피버! ✨`, '#ffea00');
+      this._spawnSparks(this.player.x + 11, this.player.y + 8, '#ffea00', 16);
+    } else if (this.combo >= 2) {
+      this._addPopup(x, y - 16, `${this.combo} COMBO!`, '#80f5ff');
+    }
   }
 
   _addPopup(x, y, text, color = '#ffffff') {
@@ -3517,8 +3776,16 @@ class SeoulCatGame {
     }
 
     if (this.bannerTimer > 0) this.bannerTimer -= dt;
+    if (this.goArrowTimer > 0) this.goArrowTimer -= dt;
+    if (this.feverTimer > 0) this.feverTimer = Math.max(0, this.feverTimer - dt);
+    if (this.comboTimer > 0) {
+      this.comboTimer -= dt;
+      if (this.comboTimer <= 0) this.combo = 0;
+    }
 
     this._updatePlayer(dt);
+    this._updateAmbush(dt);
+    this._updateBells();
     this._updateFoods(dt);
     this._updateContainers(dt);
     this._updateEnemies(dt);
@@ -3527,10 +3794,13 @@ class SeoulCatGame {
     this._updateProjectiles(dt);
     this._updateParticles(dt);
 
-    // Camera follow (locks in boss arena once triggered!)
+    // Camera follow (locks in Ambush Zone or Boss Arena!)
     const s = this.stage;
     if (s.boss.active) {
       const targetCam = s.arenaX;
+      this.camX += (targetCam - this.camX) * Math.min(1, dt * 8);
+    } else if (s.ambush.active && !s.ambush.cleared) {
+      const targetCam = s.ambush.x;
       this.camX += (targetCam - this.camX) * Math.min(1, dt * 8);
     } else {
       const targetCam = Math.max(0, Math.min(s.arenaX, this.player.x - 140));
@@ -3538,17 +3808,77 @@ class SeoulCatGame {
     }
   }
 
+  _updateAmbush(dt) {
+    const s = this.stage;
+    const a = s.ambush;
+    const p = this.player;
+    if (a.cleared) return;
+
+    if (!a.active && p.x >= a.x + 36) {
+      a.active = true;
+      this.bannerText = '골목 매복!';
+      this.bannerSub = '몰려오는 적들을 모두 물리치자!';
+      this.bannerTimer = 1.8;
+      this._addPopup(p.x + 12, p.y - 16, '매복 발생!', '#ff8a80');
+    }
+
+    if (!a.active) return;
+
+    const aliveSpawned = a.spawned.filter((e) => !e.dead).length;
+    if (a.queue.length > 0 && aliveSpawned < 3) {
+      a.spawnTimer -= dt;
+      if (a.spawnTimer <= 0) {
+        const kind = a.queue.shift();
+        const fromRight = a.queue.length % 2 === 0;
+        const sx = fromRight ? a.endX - 18 : a.x + 12;
+        const sy = (kind === 'moth' || kind === 'fly' || kind === 'seagull' || kind === 'crow' || kind === 'cicada') ? 105 : GROUND_Y;
+        const en = makeEnemy(sx, sy, kind, SPEED_TIERS[this.speedTier].mult);
+        en.patrolMin = a.x + 12;
+        en.patrolMax = a.endX - 24;
+        en.vx = (fromRight ? -1 : 1) * en.spd;
+        s.enemies.push(en);
+        a.spawned.push(en);
+        a.spawnTimer = 0.75;
+      }
+    }
+
+    if (a.queue.length === 0 && aliveSpawned === 0) {
+      a.cleared = true;
+      a.active = false;
+      s.checkpointX = a.x + 120;
+      this.goArrowTimer = 2.8;
+      this.sound.bellCollect();
+      this._addScore(500, p.x + 12, p.y - 16, '매복 돌파! 체크포인트!');
+    }
+  }
+
+  _updateBells() {
+    const p = this.player;
+    for (const bell of this.stage.bells) {
+      if (bell.collected) continue;
+      if (this._aabb(p, bell)) {
+        bell.collected = true;
+        this.bellsCollected++;
+        this.sound.bellCollect();
+        this._addScore(400, bell.x + 7, bell.y - 8, `🔔 황금 방울 ${this.bellsCollected}/3!`);
+        this._spawnSparks(bell.x + 7, bell.y + 7, '#ffea00', 12);
+      }
+    }
+  }
+
   _updatePlayer(dt) {
     const p = this.player;
     const s = this.stage;
     const spdMult = SPEED_TIERS[this.speedTier].mult;
-    const moveSpd = 128 * (1 + (spdMult - 1) * 0.45);
+    const feverBoost = this.feverTimer > 0 ? 1.18 : 1.0;
+    const moveSpd = 128 * (1 + (spdMult - 1) * 0.45) * feverBoost;
 
     if (p.invuln > 0) p.invuln -= dt;
     if (p.hurtTimer > 0) p.hurtTimer -= dt;
     if (p.eatTimer > 0) p.eatTimer -= dt;
     if (p.attackCooldown > 0) p.attackCooldown -= dt;
     if (p.comboWindow > 0) p.comboWindow -= dt;
+    if (p.airHoverTimer > 0) p.airHoverTimer -= dt;
     if (this.jumpBuffer > 0) this.jumpBuffer -= dt;
 
     // Horizontal movement
@@ -3594,16 +3924,23 @@ class SeoulCatGame {
       this._checkAttackHits();
     }
 
-    // Physics integration
+    // Physics integration (with gentle 0.1s Air Hover during midair paw slash!)
     const prevBottom = p.y + p.h;
-    p.vy += GRAVITY * dt;
+    const grav = p.airHoverTimer > 0 ? GRAVITY * 0.18 : GRAVITY;
+    p.vy += grav * dt;
     if (p.vy > 480) p.vy = 480;
     p.x += p.vx * dt;
     p.y += p.vy * dt;
 
-    // Arena / world bounds
-    const minX = s.boss.active ? s.arenaX + 4 : 4;
-    const maxX = s.levelEnd - p.w - 4;
+    // Arena / Ambush / World bounds
+    let minX = 4;
+    let maxX = s.levelEnd - p.w - 4;
+    if (s.boss.active) {
+      minX = s.arenaX + 4;
+    } else if (s.ambush.active && !s.ambush.cleared) {
+      minX = s.ambush.x + 4;
+      maxX = s.ambush.endX - p.w - 4;
+    }
     if (p.x < minX) p.x = minX;
     if (p.x > maxX) p.x = maxX;
 
@@ -3616,6 +3953,7 @@ class SeoulCatGame {
           p.y = plat.y - p.h;
           p.vy = 0;
           p.onGround = true;
+          p.airHoverUsed = false;
           break;
         }
       }
@@ -3626,6 +3964,7 @@ class SeoulCatGame {
       p.y = GROUND_Y - p.h;
       p.vy = 0;
       p.onGround = true;
+      p.airHoverUsed = false;
     }
 
     // Trigger Boss Arena when Rocky walks past arenaX + 24!
@@ -3676,19 +4015,32 @@ class SeoulCatGame {
           this.sound.eat();
           const fname = s.meta.foodNames[f.kind] || '냠냠';
           this._addScore(f.pts, f.x, f.y - 8, fname);
+          this._bumpCombo(f.x + 6, f.y);
           this._spawnSparks(f.x + 6, f.y + 6, '#ffe082', 6);
         }
         break;
       }
     }
 
-    // 3) Paw Slash Attack (always executes unless cooldown)
+    // 3) 3-Hit Paw Slash Combo (1: 챙! -> 2: 채앵! -> 3: 회전 피니시 채애앵!!) + Mid-air Hover!
     if (p.attackCooldown <= 0) {
-      p.comboStep = p.comboWindow > 0 && p.comboStep === 1 ? 2 : 1;
-      p.comboWindow = 0.42;
-      p.attackTimer = p.comboStep === 2 ? 0.17 : 0.14;
-      p.attackCooldown = 0.18;
+      if (p.comboWindow > 0) {
+        p.comboStep = p.comboStep >= 3 ? 1 : p.comboStep + 1;
+      } else {
+        p.comboStep = 1;
+      }
+      p.comboWindow = 0.45;
+      p.attackTimer = p.comboStep === 3 ? 0.21 : (p.comboStep === 2 ? 0.16 : 0.14);
+      p.attackCooldown = p.comboStep === 3 ? 0.26 : 0.19;
       p.hitTargetsThisSwing = new Set();
+
+      // Air hover for crisp flying-enemy swatting!
+      if (!p.onGround && !p.airHoverUsed) {
+        p.airHoverUsed = true;
+        p.airHoverTimer = 0.11;
+        p.vy = Math.min(p.vy, -30);
+      }
+
       if (!ateAny) this.sound.pawSwing();
       this._checkAttackHits();
     }
@@ -3696,12 +4048,13 @@ class SeoulCatGame {
 
   _getAttackBox() {
     const p = this.player;
-    const reach = p.comboStep === 2 ? 42 : 36;
+    const baseReach = p.comboStep >= 3 ? 46 : (p.comboStep === 2 ? 40 : 36);
+    const reach = this.feverTimer > 0 ? baseReach + 6 : baseReach;
     return {
       x: p.facing === 1 ? p.x + p.w - 4 : p.x - reach + 4,
-      y: p.y - 6,
+      y: p.y - 8,
       w: reach,
-      h: p.h + 12
+      h: p.h + 15
     };
   }
 
@@ -3709,8 +4062,11 @@ class SeoulCatGame {
     const p = this.player;
     const s = this.stage;
     const box = this._getAttackBox();
-    const isStrong = p.comboStep === 2;
-    const dmg = isStrong ? 1.5 : 1;
+    const step = p.comboStep;
+    const is3 = step >= 3;
+    const is2 = step === 2;
+    const feverMult = this.feverTimer > 0 ? 1.4 : 1.0;
+    const dmg = (is3 ? 2.0 : (is2 ? 1.3 : 1.0)) * feverMult;
 
     // Hit containers (trash cans, fish boxes, picnic boxes, vending machines)
     for (const c of s.containers) {
@@ -3773,18 +4129,18 @@ class SeoulCatGame {
         p.hitTargetsThisSwing.add(e);
         e.hp -= dmg;
         e.hurtTimer = 0.22;
-        e.vx = p.facing * 120;
-        if (!e.flying) e.vy = -120;
-        this.sound.clawHit(isStrong);
-        this.hitstop = 0.028;
-        this._shake(isStrong ? 2.4 : 1.5, 0.08);
-        this._spawnSparks(e.x + e.w / 2, e.y + e.h / 2, isStrong ? '#ffea00' : '#ffffff', isStrong ? 10 : 7);
-        this._addPopup(e.x + e.w / 2, e.y - 6, isStrong ? '채앵!!' : '챙!', isStrong ? '#ffea00' : '#a7ffeb');
+        e.vx = p.facing * (is3 ? 185 : 120);
+        if (!e.flying) e.vy = is3 ? -170 : -120;
+        this.sound.clawHit(step);
+        this.hitstop = is3 ? 0.042 : 0.026;
+        this._shake(is3 ? 3.2 : (is2 ? 2.2 : 1.5), 0.08);
+        this._spawnSparks(e.x + e.w / 2, e.y + e.h / 2, is3 ? '#ff9100' : (is2 ? '#ffea00' : '#ffffff'), is3 ? 13 : 7);
+        this._addPopup(e.x + e.w / 2, e.y - 6, is3 ? '채애앵!!' : (is2 ? '채앵!' : '챙!'), is3 ? '#ff9100' : (is2 ? '#ffea00' : '#a7ffeb'));
 
         if (e.hp <= 0) {
           e.dead = true;
           this._addScore(e.pts, e.x, e.y - 12);
-          // If seagull carrying fries is hit, drop fries!
+          this._bumpCombo(e.x + e.w / 2, e.y);
           if (e.kind === 'seagull' && e.hasFries) {
             e.hasFries = false;
             s.foods.push({
@@ -3795,25 +4151,20 @@ class SeoulCatGame {
       }
     }
 
-    // Hit Boss!
+    // Hit Boss! (Removed permanent invuln loop — true tense arcade boss combat!)
     const b = s.boss;
     if (b.active && !b.defeated && !p.hitTargetsThisSwing.has(b) && this._aabb(box, b)) {
       p.hitTargetsThisSwing.add(b);
       b.hp = Math.max(0, b.hp - dmg);
-      b.hurtTimer = 0.22;
-      // Grant brief melee clash grace so clean hits don't trade unfair bump damage
-      p.invuln = Math.max(p.invuln, 0.22);
-      // Push boss slightly back when hit while not mid-air
-      if (b.state === 'idle' || b.state === 'pant' || b.state === 'windup') {
-        b.x += p.facing * 12;
-      } else if (b.state === 'dash') {
-        b.vx *= 0.65;
+      b.hurtTimer = 0.20;
+      if (b.state === 'idle' || b.state === 'pant') {
+        b.x += p.facing * (is3 ? 14 : 6);
       }
-      this.sound.clawHit(isStrong);
-      this.hitstop = 0.034;
-      this._shake(isStrong ? 2.6 : 1.8, 0.09);
-      this._spawnSparks(b.x + b.w / 2, b.y + b.h / 2, isStrong ? '#ffea00' : '#80f5ff', 11);
-      this._addPopup(b.x + b.w / 2, b.y - 8, isStrong ? '채앵!!' : '챙!', isStrong ? '#ffea00' : '#fff');
+      this.sound.clawHit(step);
+      this.hitstop = is3 ? 0.045 : 0.030;
+      this._shake(is3 ? 3.0 : (is2 ? 2.2 : 1.6), 0.09);
+      this._spawnSparks(b.x + b.w / 2, b.y + b.h / 2, is3 ? '#ff9100' : '#80f5ff', is3 ? 14 : 10);
+      this._addPopup(b.x + b.w / 2, b.y - 8, is3 ? '채애앵!!' : (is2 ? '채앵!' : '챙!'), is3 ? '#ff9100' : '#ffea00');
 
       if (b.hp <= 0) {
         b.defeated = true;
@@ -3826,12 +4177,15 @@ class SeoulCatGame {
         s.projectiles = [];
         this.sound.stopBGM();
         this.sound.bossClear();
-        this._addScore(1000 * (this.stageIdx + 1), b.x + 12, b.y - 12, '보스 격파!');
+        // Stage Clear Rank & Bell Bonus!
+        const rank = this.bellsCollected === 3 ? 'S' : (this.bellsCollected === 2 ? 'A' : 'B');
+        const bellBonus = this.bellsCollected === 3 ? 1000 : (this.bellsCollected === 2 ? 500 : 0);
+        this._addScore(1000 * (this.stageIdx + 1) + bellBonus, b.x + 12, b.y - 12, `보스 격파! ${rank}랭크`);
         this._spawnSparks(b.x + b.w / 2, b.y + b.h / 2, '#ffd54f', 26);
         this.mode = 'stage_clear';
-        this.bannerText = `${s.meta.num}판 클리어!`;
-        this.bannerSub = this.stageIdx < 3 ? '다음 서울 골목으로 출발!' : '엄마가 기다리는 곳으로…';
-        this.bannerTimer = 2.8;
+        this.bannerText = `${s.meta.num}판 클리어! · RANK ${rank}`;
+        this.bannerSub = `🔔 황금 방울 ${this.bellsCollected}/3` + (bellBonus ? ` (+${bellBonus}점!)` : '') + (this.stageIdx < 3 ? ' · 다음 골목으로!' : ' · 엄마 품으로…');
+        this.bannerTimer = 2.9;
       }
     }
   }
@@ -3845,6 +4199,8 @@ class SeoulCatGame {
     p.hurtTimer = 0.26;
     p.vx = knockDir * 145;
     p.vy = -180;
+    this.combo = 0;
+    this.comboTimer = 0;
     this.sound.meowHurt(); // 애처로운 "야옹~!"
     this._shake(3.0, 0.15);
     this._addPopup(p.x + 10, p.y - 12, '야옹~!', '#ff8a80');
@@ -4077,44 +4433,56 @@ class SeoulCatGame {
       b.facing = p.x < b.x ? -1 : 1;
       b.vx *= 0.78;
       if (b.stateTimer <= 0) {
-        // Real wind-up telegraph BEFORE attacking so players can react cleanly!
         b.patternIdx = (b.patternIdx + 1) % 3;
         b.state = 'windup';
         b.vx = 0;
-        b.telegraph = 0.50 / spd;
-        b.stateTimer = 0.50 / spd;
+        b.wantsPlatform = false;
+        b.telegraph = 0.44 / spd;
+        b.stateTimer = 0.44 / spd;
       }
     } else if (b.state === 'windup') {
       b.facing = p.x < b.x ? -1 : 1;
       b.vx = 0;
       if (b.stateTimer <= 0) {
         if (b.kind === 'king_rat') {
-          if (b.patternIdx === 2) {
-            b.state = 'hop';
-            b.vy = -255;
-            b.vx = b.facing * 125 * spd;
+          if (b.patternIdx === 0) {
+            b.state = 'dash';
+            b.vx = b.facing * 170 * spd;
             b.stateTimer = 0.85;
           } else {
-            b.state = 'dash';
-            b.vx = b.facing * 155 * spd;
-            b.stateTimer = 0.85;
+            // Bouncy king rat leaps!
+            b.state = 'hop';
+            b.vy = -315;
+            b.vx = b.facing * 140 * spd;
+            b.wantsPlatform = b.patternIdx === 2;
+            b.stateTimer = 0.9;
           }
         } else if (b.kind === 'mackerel_cat') {
-          if (b.patternIdx === 1) {
+          if (b.patternIdx === 0) {
+            // Agile cat leaps UP onto 1st/2nd tier platforms!
             b.state = 'leap';
-            b.vy = -335;
-            b.vx = b.facing * 150 * spd;
+            b.vy = -385;
+            b.vx = b.facing * 165 * spd;
+            b.wantsPlatform = true;
             b.stateTimer = 0.95;
+            this._addPopup(b.x + 16, b.y - 10, '야옹 점프!', '#90caf9');
+          } else if (b.patternIdx === 1) {
+            // High dive pounce toward Rocky!
+            b.state = 'leap';
+            b.vy = -355;
+            b.vx = Math.sign(p.x - b.x || b.facing) * 190 * spd;
+            b.wantsPlatform = false;
+            b.stateTimer = 0.9;
           } else {
             b.state = 'dash';
-            b.vx = b.facing * 180 * spd;
-            b.stateTimer = 0.8;
+            b.vx = b.facing * 205 * spd;
+            b.stateTimer = 0.78;
           }
         } else if (b.kind === 'tuxedo_cat') {
           if (b.patternIdx === 0) {
             b.state = 'hiss';
             b.vx = 0;
-            b.stateTimer = 0.85;
+            b.stateTimer = 0.80;
             this.sound.catHiss();
             this._addPopup(b.x + 16, b.y - 10, '하악!!', '#69f0ae');
             s.projectiles.push({
@@ -4122,24 +4490,34 @@ class SeoulCatGame {
               x: b.x + (b.facing === 1 ? b.w : -14),
               y: GROUND_Y - 22,
               w: 16, h: 18,
-              vx: b.facing * 155 * spd,
+              vx: b.facing * 165 * spd,
               color: '#69f0ae'
             });
+          } else if (b.patternIdx === 1) {
+            // Heavy Jump Body-Press -> lands with twin ground shockwaves!
+            b.state = 'body_press';
+            b.vy = -365;
+            b.vx = Math.sign(p.x - b.x || b.facing) * 145 * spd;
+            b.wantsPlatform = false;
+            b.stateTimer = 1.0;
+            this._addPopup(b.x + 18, b.y - 10, '바디프레스!!', '#ff80ab');
           } else {
             b.state = 'dash';
-            b.vx = b.facing * 175 * spd;
+            b.vx = b.facing * 190 * spd;
             b.stateTimer = 0.85;
           }
         } else if (b.kind === 'jindo') {
           if (b.patternIdx === 0) {
             b.state = 'dash';
-            b.vx = b.facing * 200 * spd;
-            b.stateTimer = 0.85;
+            b.vx = b.facing * 215 * spd;
+            b.stateTimer = 0.82;
             this._addPopup(b.x + 20, b.y - 12, '으르렁!', '#ffab91');
           } else if (b.patternIdx === 1) {
+            // Double Bark Shockwaves!
             b.state = 'bark';
             b.vx = 0;
-            b.stateTimer = 0.85;
+            b.subCount = 1;
+            b.stateTimer = 0.45;
             this.sound.dogBark();
             this._addPopup(b.x + 20, b.y - 12, '멍멍!!', '#ffd54f');
             s.projectiles.push({
@@ -4147,45 +4525,100 @@ class SeoulCatGame {
               x: b.x + (b.facing === 1 ? b.w : -16),
               y: GROUND_Y - 22,
               w: 18, h: 20,
-              vx: b.facing * 170 * spd,
+              vx: b.facing * 185 * spd,
               color: '#ffd54f'
             });
           } else {
+            // Towering Jindo Pounce (reaches 2nd-tier height!) -> Rage Slam + Panting!
             b.state = 'pounce';
-            b.vy = -345;
-            b.vx = b.facing * 145 * spd;
-            b.stateTimer = 1.0;
+            b.vy = -410;
+            b.vx = Math.sign(p.x - b.x || b.facing) * 168 * spd;
+            b.wantsPlatform = false;
+            b.stateTimer = 1.05;
+            this._addPopup(b.x + 20, b.y - 12, '덮치기!!', '#ffab40');
           }
+        }
+      }
+    } else if (b.state === 'bark') {
+      if (b.stateTimer <= 0) {
+        if (b.subCount > 0) {
+          b.subCount--;
+          b.facing = p.x < b.x ? -1 : 1;
+          b.stateTimer = 0.45;
+          this.sound.dogBark();
+          s.projectiles.push({
+            kind: 'wave',
+            x: b.x + (b.facing === 1 ? b.w : -16),
+            y: GROUND_Y - 22,
+            w: 18, h: 20,
+            vx: b.facing * 195 * spd,
+            color: '#ffab40'
+          });
+        } else {
+          b.state = 'idle';
+          b.stateTimer = 0.85 / spd;
         }
       }
     } else if (b.state === 'pant') {
       b.vx *= 0.72;
       if (b.stateTimer <= 0) {
         b.state = 'idle';
-        b.stateTimer = 0.65 / spd;
+        b.stateTimer = 0.55 / spd;
       }
     } else {
-      if (b.stateTimer <= 0 && b.y + b.h >= GROUND_Y - 1) {
+      const grounded = b.y + b.h >= GROUND_Y - 1 || (b.wantsPlatform && b.vy === 0);
+      if (b.stateTimer <= 0 && grounded) {
         if (b.state === 'pounce' && b.kind === 'jindo') {
           b.state = 'pant';
-          b.stateTimer = 1.6 / rage;
+          b.stateTimer = 1.45 / rage;
           this._addPopup(b.x + 20, b.y - 10, '헥헥… (공격 기회!)', '#80f5ff');
         } else {
           b.state = 'idle';
-          b.stateTimer = 1.05 / spd;
+          b.stateTimer = 0.82 / spd;
         }
       }
     }
 
-    // Boss physics
+    // Boss physics (with optional platform landing + Body-Press / Rage Slam shockwaves!)
+    const prevBossBottom = b.y + b.h;
     b.vy += GRAVITY * dt;
     b.x += b.vx * dt;
     b.y += b.vy * dt;
+
+    if (b.wantsPlatform && b.vy >= 0) {
+      for (const plat of s.platforms) {
+        const horiz = b.x + b.w - 6 > plat.x && b.x + 6 < plat.x + plat.w;
+        if (horiz && prevBossBottom <= plat.y + 8 && b.y + b.h >= plat.y) {
+          b.y = plat.y - b.h;
+          b.vy = 0;
+          b.vx *= 0.4;
+          break;
+        }
+      }
+    }
+
     if (b.y + b.h >= GROUND_Y) {
-      if (b.vy > 180) this._shake(2.2, 0.08);
+      const hardLand = b.vy > 210;
       b.y = GROUND_Y - b.h;
       b.vy = 0;
-      if (b.state === 'pounce' || b.state === 'leap' || b.state === 'hop') {
+      if (hardLand) {
+        this._shake(2.6, 0.10);
+        // Spawn twin ground shockwaves on Tuxedo Body-Press or Jindo Rage Pounce!
+        const doSlam = b.state === 'body_press' || (b.state === 'pounce' && b.kind === 'jindo' && rage > 1);
+        if (doSlam) {
+          this.sound.bossSlam();
+          this._spawnSparks(b.x + b.w / 2, GROUND_Y - 2, '#ffab40', 12);
+          s.projectiles.push(
+            { kind: 'shockwave', x: b.x - 10, y: GROUND_Y - 14, w: 18, h: 14, vx: -165 * spd, color: '#ff7043' },
+            { kind: 'shockwave', x: b.x + b.w - 8, y: GROUND_Y - 14, w: 18, h: 14, vx: 165 * spd, color: '#ff7043' }
+          );
+          if (b.state === 'body_press') {
+            b.state = 'idle';
+            b.stateTimer = 0.95 / spd;
+          }
+        }
+      }
+      if (b.state === 'pounce' || b.state === 'leap' || b.state === 'hop' || b.state === 'body_press') {
         b.vx *= 0.35;
       }
     }
@@ -4285,8 +4718,9 @@ class SeoulCatGame {
     // Rare CatMom NPC
     if (s.catMom) drawCatMomNPC(ctx, s.catMom, this.time);
 
-    // Foods
+    // Foods & Hidden Golden Bells!
     for (const f of s.foods) drawFood(ctx, f, this.time);
+    for (const bell of s.bells) drawGoldenBell(ctx, bell, this.time);
 
     // Enemies
     for (const e of s.enemies) {
@@ -4347,7 +4781,7 @@ class SeoulCatGame {
     else if (p.eatTimer > 0) pState = 'eat';
     else if (!p.onGround) pState = 'jump';
     else if (Math.abs(p.vx) > 10) pState = 'run';
-    drawRocky(ctx, p.x, p.y, p.facing, pState, this.time, p.comboStep, p.invuln);
+    drawRocky(ctx, p.x, p.y, p.facing, pState, this.time, p.comboStep, p.invuln, false, this.feverTimer > 0);
 
     // Particles & Floating text
     for (const pt of this.particles) {
@@ -4377,6 +4811,19 @@ class SeoulCatGame {
         ctx.textAlign = 'center';
         ctx.fillText(this.stageIdx === 2 ? '🚲 따르릉!' : '🛵 부릉!', CANVAS_W - 43, GROUND_Y - 23);
       }
+    }
+
+    // Metal Slug style "GO! ▶" arrow after clearing ambush wave!
+    if (this.goArrowTimer > 0 && Math.floor(this.time * 8) % 2 === 0) {
+      ctx.fillStyle = 'rgba(255, 193, 7, 0.92)';
+      ctx.fillRect(CANVAS_W - 72, 42, 62, 22);
+      ctx.strokeStyle = '#fff9c4';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(CANVAS_W - 72, 42, 62, 22);
+      ctx.fillStyle = '#3e1f00';
+      ctx.font = 'bold 12px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('GO! ▶', CANVAS_W - 41, 57);
     }
 
     // HUD
@@ -4448,11 +4895,28 @@ class SeoulCatGame {
     ctx.lineWidth = 1;
     ctx.strokeRect(progX + 0.5, 19.5, progW - 1, 4);
 
-    // Score
+    // Score + Golden Bells Counter (🔔 X/3)
     ctx.fillStyle = '#ffd54f';
-    ctx.font = 'bold 10px monospace';
+    ctx.font = 'bold 9.5px monospace';
     ctx.textAlign = 'right';
-    ctx.fillText(`SCORE ${String(this.score).padStart(6, '0')}`, CANVAS_W - 110, 18);
+    ctx.fillText(`🔔${this.bellsCollected}/3  ${String(this.score).padStart(6, '0')}`, CANVAS_W - 108, 18);
+
+    // Live Combo / Cheese Fever Pill (top-left below HUD bar)
+    if (this.feverTimer > 0) {
+      ctx.fillStyle = 'rgba(255, 145, 0, 0.9)';
+      ctx.fillRect(8, 34, 96, 14);
+      ctx.fillStyle = '#fffde7';
+      ctx.font = 'bold 8.5px sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText(`✨ 치즈 피버 ${this.feverTimer.toFixed(1)}s`, 13, 44);
+    } else if (this.combo >= 2) {
+      ctx.fillStyle = 'rgba(18, 28, 48, 0.78)';
+      ctx.fillRect(8, 34, 68, 14);
+      ctx.fillStyle = '#80f5ff';
+      ctx.font = 'bold 8.5px monospace';
+      ctx.textAlign = 'left';
+      ctx.fillText(`${this.combo} COMBO!`, 14, 44);
+    }
 
     // Upgraded Boss HP Bar (bottom center when boss active)
     const b = this.stage.boss;
