@@ -3846,7 +3846,7 @@ class SeoulCatGame {
       if (e.key === 'z' || e.key === 'Z' || e.key === 'j' || e.key === 'J' || e.key === ' ') {
         if (!e.repeat) this.attackQueued = true;
       }
-      if (e.key === 'Shift' || e.key === 'c' || e.key === 'C' || e.key === 's' || e.key === 'S') {
+      if (e.key === 'e' || e.key === 'E' || e.code === 'KeyE' || e.key === 'Shift' || e.key === 'c' || e.key === 'C') {
         if (!e.repeat) this._triggerCheeseSpin();
       }
       if (e.key === 'm' || e.key === 'M') {
@@ -6089,7 +6089,7 @@ class SeoulCatGame {
       ctx.fillStyle = '#2b1200';
       ctx.font = 'bold 8.5px sans-serif';
       ctx.textAlign = 'left';
-      ctx.fillText('🌀 치즈 스핀 준비! (Shift)', 13, 44);
+      ctx.fillText('🌀 치즈 스핀 준비! (E)', 13, 44);
       ctx.restore();
     } else if (this.feverTimer > 0) {
       ctx.fillStyle = 'rgba(255, 145, 0, 0.9)';
