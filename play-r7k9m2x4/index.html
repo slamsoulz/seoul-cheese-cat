@@ -1405,7 +1405,7 @@ function drawCatMomNPC(ctx, npc, t) {
       ctx.fillStyle = '#fff59d';
       ctx.font = 'bold 8px sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText('츄르! (A)', x, y - 19 + Math.round(pulse * 1.5));
+      ctx.fillText('츄르~ ♥', x, y - 19 + Math.round(pulse * 1.5));
     } else {
       drawHeart(ctx, x + 6, y - 26 - Math.floor((t * 10) % 6), true);
     }
@@ -3792,7 +3792,7 @@ class SeoulCatGame {
               </div>
             </div>
           ` : ''}
-          <div class="hint-line">최고 ${this.bestScore.toLocaleString()}점 · ◀▶ 이동 · A 냥펀치/먹기 · B 점프 (키보드 ←→ / Z·Space / X·↑)</div>
+          <div class="hint-line">최고 ${this.bestScore.toLocaleString()}점 · ◀▶ 이동 · A 냥펀치/쓰레기통 · B 점프 (음식·츄르 자동 먹기!)</div>
         </div>
       `;
 
@@ -4078,6 +4078,7 @@ class SeoulCatGame {
     this._updateAmbush(dt);
     this._updateBells();
     this._updateFoods(dt);
+    this._checkAutoPickups();
     this._updateContainers(dt);
     this._updateEnemies(dt);
     this._updateHazards(dt);
@@ -4272,32 +4273,30 @@ class SeoulCatGame {
     }
   }
 
-  _handleAButton() {
+  _checkAutoPickups() {
     const p = this.player;
     const s = this.stage;
 
-    // 1) Check CatMom NPC Churu (Full HP! No extra life)
+    // 1) Auto-eat CatMom NPC Churu simply by walking/jumping up to her!
     if (s.catMom && !s.catMom.used) {
       const dist = Math.hypot((p.x + p.w / 2) - (s.catMom.x + 6), (p.y + p.h / 2) - (s.catMom.y + 18));
-      if (dist < 42) {
+      if (dist < 36) {
         s.catMom.used = true;
         p.hp = MAX_HP;
         p.eatTimer = 0.28;
         this.sound.catmomHeal();
         this._addScore(500, s.catMom.x, s.catMom.y - 12, '츄르 풀피!!');
         this._spawnSparks(p.x + 11, p.y + 6, '#ff80ab', 14);
-        return;
       }
     }
 
-    // 2) Check nearby dropped food / Golden Tuna Can
-    let ateAny = false;
+    // 2) Auto-eat dropped foods & Golden Tuna Can on contact!
     for (let i = s.foods.length - 1; i >= 0; i--) {
       const f = s.foods[i];
+      if (f.pickupDelay > 0) continue;
       const dist = Math.hypot((p.x + p.w / 2) - (f.x + f.w / 2), (p.y + p.h / 2) - (f.y + f.h / 2));
-      if (dist < 30) {
+      if (dist < 24) {
         s.foods.splice(i, 1);
-        ateAny = true;
         p.eatTimer = 0.20;
         if (f.kind === 'golden_tuna') {
           p.hp = Math.min(MAX_HP, p.hp + 1);
@@ -4311,11 +4310,13 @@ class SeoulCatGame {
           this._bumpCombo(f.x + 6, f.y);
           this._spawnSparks(f.x + 6, f.y + 6, '#ffe082', 6);
         }
-        break;
       }
     }
+  }
 
-    // 3) 3-Hit Paw Slash Combo (1: 챙! -> 2: 채앵! -> 3: 회전 피니시 채애앵!!) + Mid-air Hover!
+  _handleAButton() {
+    const p = this.player;
+    // Pure crisp 3-Hit Paw Slash Combo (1: 챙! -> 2: 채앵! -> 3: 회전 피니시 채애앵!!) + Mid-air Hover!
     if (p.attackCooldown <= 0) {
       if (p.comboWindow > 0) {
         p.comboStep = p.comboStep >= 3 ? 1 : p.comboStep + 1;
@@ -4334,7 +4335,7 @@ class SeoulCatGame {
         p.vy = Math.min(p.vy, -30);
       }
 
-      if (!ateAny) this.sound.pawSwing();
+      this.sound.pawSwing();
       this._checkAttackHits();
     }
   }
@@ -4406,6 +4407,7 @@ class SeoulCatGame {
             kind: c.drop,
             pts: isHighBonus ? 300 : 150,
             heal: 0,
+            pickupDelay: 0.22,
             grounded: false
           });
           if (isHighBonus) {
@@ -4530,6 +4532,7 @@ class SeoulCatGame {
   _updateFoods(dt) {
     const plats = this.stage.platforms;
     for (const f of this.stage.foods) {
+      if (f.pickupDelay > 0) f.pickupDelay = Math.max(0, f.pickupDelay - dt);
       if (f.grounded) continue;
       const prevBottom = f.y + f.h;
       f.vy += GRAVITY * dt;
