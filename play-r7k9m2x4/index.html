@@ -2278,20 +2278,24 @@ function drawBackground(ctx, stageIdx, camX, t, W, H, groundY, viewH = H, isEndi
     const tileW = Math.round(H * (img.naturalWidth / img.naturalHeight));
 
     if (isEnding) {
-      // Single centered Seoul night panorama for Endings: ONLY ONE Seoul Tower, ZERO mirrored signs!
-      const centerX = Math.floor((W - tileW) / 2);
-      if (centerX > 0) {
-        // Seamlessly extend left & right sides using the non-text, non-tower brick building edges of bg_stage4!
-        const sideSrcW = Math.floor(img.naturalWidth * 0.095); // far-left & far-right ~91px strips (pure building + night sky)
-        const sideDstW = Math.round(tileW * 0.095);
-        for (let lx = centerX - sideDstW; lx > -sideDstW; lx -= sideDstW) {
-          ctx.drawImage(img, 0, 0, sideSrcW, img.naturalHeight, Math.floor(lx), 0, sideDstW + 1, H);
-        }
-        for (let rx = centerX + tileW; rx < W + sideDstW; rx += sideDstW) {
-          ctx.drawImage(img, img.naturalWidth - sideSrcW, 0, sideSrcW, img.naturalHeight, Math.floor(rx), 0, sideDstW + 1, H);
+      // Full-bleed single Seoul night panorama across VIEW_H: ZERO repeated edges, ZERO 2nd tower, 100% moon & tower visible!
+      const maxDrawW = Math.round(viewH * 2.08);
+      const drawW = Math.min(W, maxDrawW);
+      const drawX = Math.floor((W - drawW) / 2);
+      if (drawX > 0) {
+        ctx.fillStyle = '#0d1220';
+        ctx.fillRect(0, 0, W, viewH);
+      }
+      ctx.drawImage(img, drawX, 0, drawW, viewH);
+      // Twinkling night sky stars
+      for (let i = 0; i < 16; i++) {
+        const sx = (i * 71 + 19) % W;
+        const sy = 10 + (i * 23) % 62;
+        if (Math.floor(t * 3 + i) % 3 !== 0) {
+          px(ctx, sx, sy, 1.5, 1.5, i % 2 === 0 ? 'rgba(255,245,180,0.8)' : 'rgba(200,235,255,0.75)');
         }
       }
-      ctx.drawImage(img, centerX, 0, tileW, H);
+      return;
     } else {
       const parallax = camX * 0.42;
       const firstIdx = Math.floor(parallax / tileW);
@@ -5792,16 +5796,16 @@ class SeoulCatGame {
     const midX = W / 2;
     drawBackground(ctx, 3, 0, this.time, W, CANVAS_H, GROUND_Y, VIEW_H, true);
 
-    // Warm golden streetlamp spotlight right in the clear center street (extra wide for Grand Reunion Ending 4!)
-    const glowRad = this.endingTier === 4 ? 215 : 125;
-    const glow = ctx.createRadialGradient(midX, 175, 16, midX, 210, glowRad);
-    glow.addColorStop(0, 'rgba(255, 224, 130, 0.48)');
+    const floorY = Math.round(VIEW_H * 0.855); // aligns characters cleanly onto the full-bleed sidewalk curb!
+    const off = midX - 240;
+
+    // Seamless radial golden streetlamp spotlight (full-canvas rect -> ZERO sharp box edge in sky!)
+    const glowRad = this.endingTier === 4 ? 225 : 135;
+    const glow = ctx.createRadialGradient(midX, floorY - 40, 16, midX, floorY - 12, glowRad);
+    glow.addColorStop(0, 'rgba(255, 224, 130, 0.42)');
     glow.addColorStop(1, 'rgba(255, 224, 130, 0)');
     ctx.fillStyle = glow;
-    ctx.fillRect(midX - glowRad - 10, 95, (glowRad + 10) * 2, VIEW_H - 95);
-
-    const floorY = GROUND_Y + 6;
-    const off = midX - 240;
+    ctx.fillRect(0, 0, W, VIEW_H);
 
     if (this.endingTier === 1) {
       drawShadow(ctx, off + 206, floorY + 2, 74, 0.36);
