@@ -70,11 +70,11 @@ canvas#game {
   display: none;
 }
 
-/* Ergonomic Natural Thumb-Arc Placement (lifted & inward from cramped screen corners!) */
+/* Ergonomic Natural Thumb-Arc Placement (well inward from wide phone bezels!) */
 .pad-left {
   position: absolute;
-  left: max(26px, calc(env(safe-area-inset-left) + 20px));
-  bottom: max(22px, 8dvh);
+  left: clamp(54px, 8.5vw, 110px);
+  bottom: clamp(26px, 9.5dvh, 46px);
   display: flex;
   gap: 14px;
   padding: 10px 12px;
@@ -84,8 +84,8 @@ canvas#game {
 
 .pad-right {
   position: absolute;
-  right: max(26px, calc(env(safe-area-inset-right) + 20px));
-  bottom: max(20px, 7.5dvh);
+  right: clamp(54px, 8.5vw, 110px);
+  bottom: clamp(24px, 9dvh, 44px);
   display: flex;
   gap: 16px;
   padding: 10px 12px;
