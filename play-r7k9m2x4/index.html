@@ -84,19 +84,22 @@ canvas#game {
 
 .pad-left {
   position: absolute;
-  left: max(10px, env(safe-area-inset-left));
-  bottom: max(8px, env(safe-area-inset-bottom));
+  left: max(6px, env(safe-area-inset-left));
+  bottom: max(4px, env(safe-area-inset-bottom));
   display: flex;
-  gap: 9px;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 999px;
   pointer-events: auto;
 }
 
 .pad-right {
   position: absolute;
-  right: max(10px, env(safe-area-inset-right));
-  bottom: max(8px, env(safe-area-inset-bottom));
+  right: max(6px, env(safe-area-inset-right));
+  bottom: max(4px, env(safe-area-inset-bottom));
   display: flex;
   gap: 10px;
+  padding: 8px 10px;
   align-items: flex-end;
   pointer-events: auto;
 }
@@ -3266,7 +3269,7 @@ class SeoulCatGame {
     this.endingTier = 1;
 
     // Input state
-    this.input = { left: false, right: false, jumpHeld: false };
+    this.input = { left: false, right: false, jumpHeld: false, attackHeld: false };
     this.jumpBuffer = 0;
     this.attackQueued = false;
 
@@ -3436,43 +3439,105 @@ class SeoulCatGame {
   }
 
   _bindTouchControls() {
-    const bindHold = (id, onDown, onUp) => {
-      const el = document.getElementById(id);
-      if (!el) return;
-      const activeIds = new Set();
-      const down = (e) => {
+    // 1) Seamless Left-Thumb Slide Pad: slide smoothly between ◀ and ▶ without lifting thumb!
+    const padLeft = document.querySelector('.pad-left');
+    const btnLeft = document.getElementById('btn-left');
+    const btnRight = document.getElementById('btn-right');
+    if (padLeft && btnLeft && btnRight) {
+      let movePointerId = null;
+      const updateMoveDir = (clientX) => {
+        const rect = padLeft.getBoundingClientRect();
+        const midX = rect.left + rect.width / 2;
+        const dead = 4;
+        const goLeft = clientX < midX - dead;
+        const goRight = clientX > midX + dead;
+        this.input.left = goLeft;
+        this.input.right = goRight;
+        btnLeft.classList.toggle('active', goLeft);
+        btnRight.classList.toggle('active', goRight);
+      };
+      const clearMove = () => {
+        movePointerId = null;
+        this.input.left = false;
+        this.input.right = false;
+        btnLeft.classList.remove('active');
+        btnRight.classList.remove('active');
+      };
+      padLeft.addEventListener('pointerdown', (e) => {
         e.preventDefault();
         this.sound.unlock();
         if (this.mode === 'intro') this.mode = 'playing';
-        activeIds.add(e.pointerId);
-        try { el.setPointerCapture(e.pointerId); } catch (_) {}
-        el.classList.add('active');
-        onDown();
-      };
-      const up = (e) => {
+        movePointerId = e.pointerId;
+        try { padLeft.setPointerCapture(e.pointerId); } catch (_) {}
+        updateMoveDir(e.clientX);
+      });
+      padLeft.addEventListener('pointermove', (e) => {
+        if (e.pointerId !== movePointerId) return;
         e.preventDefault();
-        activeIds.delete(e.pointerId);
-        if (activeIds.size === 0) {
-          el.classList.remove('active');
-          onUp();
-        }
-      };
-      el.addEventListener('pointerdown', down);
-      el.addEventListener('pointerup', up);
-      el.addEventListener('pointercancel', up);
-    };
+        updateMoveDir(e.clientX);
+      });
+      padLeft.addEventListener('pointerup', (e) => {
+        if (e.pointerId !== movePointerId) return;
+        e.preventDefault();
+        clearMove();
+      });
+      padLeft.addEventListener('pointercancel', (e) => {
+        if (e.pointerId !== movePointerId) return;
+        clearMove();
+      });
+    }
 
-    bindHold('btn-left', () => { this.input.left = true; }, () => { this.input.left = false; });
-    bindHold('btn-right', () => { this.input.right = true; }, () => { this.input.right = false; });
-    bindHold('btn-b', () => {
-      this.jumpBuffer = 0.13;
-      this.input.jumpHeld = true;
-    }, () => {
-      this.input.jumpHeld = false;
-    });
-    bindHold('btn-a', () => {
-      this.attackQueued = true;
-    }, () => {});
+    // 2) Right-Thumb Pad: Hold A for smooth auto-combo, and slide seamlessly between B (Jump) <-> A (Attack)!
+    const padRight = document.querySelector('.pad-right');
+    const btnA = document.getElementById('btn-a');
+    const btnB = document.getElementById('btn-b');
+    if (padRight && btnA && btnB) {
+      const rightPointers = new Map(); // pointerId -> 'a' | 'b' | 'both'
+      const hitWhich = (clientX) => {
+        const rA = btnA.getBoundingClientRect();
+        const rB = btnB.getBoundingClientRect();
+        const splitX = (rA.right + rB.left) / 2;
+        // Generous overlap zone in the middle triggers jump + attack cleanly!
+        if (Math.abs(clientX - splitX) < 7) return 'both';
+        return clientX < splitX ? 'a' : 'b';
+      };
+      const syncRightButtons = () => {
+        let wantA = false;
+        let wantB = false;
+        for (const v of rightPointers.values()) {
+          if (v === 'a' || v === 'both') wantA = true;
+          if (v === 'b' || v === 'both') wantB = true;
+        }
+        if (wantB && !this.input.jumpHeld) this.jumpBuffer = 0.14;
+        if (wantA && !this.input.attackHeld) this.attackQueued = true;
+        this.input.attackHeld = wantA;
+        this.input.jumpHeld = wantB;
+        btnA.classList.toggle('active', wantA);
+        btnB.classList.toggle('active', wantB);
+      };
+      padRight.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        this.sound.unlock();
+        if (this.mode === 'intro') this.mode = 'playing';
+        try { padRight.setPointerCapture(e.pointerId); } catch (_) {}
+        rightPointers.set(e.pointerId, hitWhich(e.clientX));
+        syncRightButtons();
+      });
+      padRight.addEventListener('pointermove', (e) => {
+        if (!rightPointers.has(e.pointerId)) return;
+        e.preventDefault();
+        rightPointers.set(e.pointerId, hitWhich(e.clientX));
+        syncRightButtons();
+      });
+      const releaseRight = (e) => {
+        if (!rightPointers.has(e.pointerId)) return;
+        e.preventDefault();
+        rightPointers.delete(e.pointerId);
+        syncRightButtons();
+      };
+      padRight.addEventListener('pointerup', releaseRight);
+      padRight.addEventListener('pointercancel', releaseRight);
+    }
 
     const fsBtn = document.getElementById('btn-fs');
     if (fsBtn) {
@@ -3982,8 +4047,8 @@ class SeoulCatGame {
       p.vy *= 0.86;
     }
 
-    // Action Button (A): Eat food / CatMom Churu + Paw Slash!
-    if (this.attackQueued) {
+    // Action Button (A): Tap OR hold for smooth auto-combo paw slashes & eating!
+    if (this.attackQueued || (this.input.attackHeld && p.attackCooldown <= 0)) {
       this.attackQueued = false;
       this._handleAButton();
     }
