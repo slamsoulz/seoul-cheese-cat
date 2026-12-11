@@ -4127,13 +4127,27 @@ class SeoulCatGame {
         const sx = fromRight ? a.endX - 18 : a.x + 12;
         const sy = (kind === 'moth' || kind === 'fly' || kind === 'seagull' || kind === 'crow' || kind === 'cicada') ? 105 : GROUND_Y;
         const en = makeEnemy(sx, sy, kind, SPEED_TIERS[this.speedTier].mult);
-        en.patrolMin = a.x + 12;
-        en.patrolMax = a.endX - 24;
+        en.patrolMin = a.x + 14;
+        en.patrolMax = a.endX - en.w - 14;
+        en.inAmbush = true;
         en.vx = (fromRight ? -1 : 1) * en.spd;
         s.enemies.push(en);
         a.spawned.push(en);
         a.spawnTimer = 0.75;
       }
+    }
+
+    // Failsafe: keep every live ambush enemy strictly inside the locked ambush arena so it can NEVER soft-lock!
+    for (const en of a.spawned) {
+      if (en.dead) continue;
+      if (en.x < a.x + 10) {
+        en.x = a.x + 10;
+        en.vx = Math.abs(en.vx || en.spd);
+      } else if (en.x > a.endX - en.w - 10) {
+        en.x = a.endX - en.w - 10;
+        en.vx = -Math.abs(en.vx || en.spd);
+      }
+      if (en.y < 68) { en.y = 68; en.vy = Math.abs(en.vy || 50); }
     }
 
     if (a.queue.length === 0 && aliveSpawned === 0) {
@@ -4571,7 +4585,7 @@ class SeoulCatGame {
 
       if (e.flying) {
         if (e.perched) {
-          // Cicada dashes when Rocky gets close
+          // Cicada dashes when Rocky gets close, then bounces cleanly inside patrol bounds
           if (!e.aggro && Math.abs(e.x - p.x) < 130) {
             e.aggro = true;
             e.vx = (p.x < e.x ? -1 : 1) * e.spd;
@@ -4579,6 +4593,8 @@ class SeoulCatGame {
           if (e.aggro) {
             e.x += e.vx * dt;
             e.y += (p.y - e.y) * dt * 1.4;
+            if (e.x < e.patrolMin) { e.x = e.patrolMin; e.vx = Math.abs(e.spd); }
+            if (e.x > e.patrolMax) { e.x = e.patrolMax; e.vx = -Math.abs(e.spd); }
           }
         } else if (e.kind === 'seagull') {
           e.x += e.vx * dt;
@@ -4587,24 +4603,27 @@ class SeoulCatGame {
           if (e.hasFries && Math.abs(e.x - p.x) < 28) {
             e.hasFries = false;
             s.foods.push({
-              x: e.x, y: e.y + 10, w: 14, h: 12, vx: 0, vy: 20, kind: 'fries', pts: 160, heal: 0, grounded: false
+              x: e.x, y: e.y + 10, w: 14, h: 12, vx: 0, vy: 20, kind: 'fries', pts: 160, heal: 0, pickupDelay: 0.12, grounded: false
             });
             this._addPopup(e.x, e.y - 6, '감튀 드롭!', '#ffe082');
           }
-          if (e.x < e.patrolMin - 90) e.vx = Math.abs(e.spd);
-          if (e.x > e.patrolMax + 90) e.vx = -Math.abs(e.spd);
+          const margin = e.inAmbush ? 0 : 90;
+          if (e.x < e.patrolMin - margin) e.vx = Math.abs(e.spd);
+          if (e.x > e.patrolMax + margin) e.vx = -Math.abs(e.spd);
         } else if (e.swooper) {
-          // Night crow diagonal swoop!
-          if (!e.aggro && Math.abs(e.x - p.x) < 150) {
+          // Night crow diagonal swoop — bounces cleanly within patrol/arena bounds so it never flies off-screen!
+          if (!e.aggro && Math.abs(e.x - p.x) < 160) {
             e.aggro = true;
-            e.vx = (p.x < e.x ? -1 : 1) * e.spd * 1.2;
+            e.vx = (p.x < e.x ? -1 : 1) * e.spd * 1.15;
             e.vy = 75;
           }
           if (e.aggro) {
             e.x += e.vx * dt;
             e.y += e.vy * dt;
             if (e.y > GROUND_Y - 26) e.vy = -85;
-            if (e.y < 76) e.vy = 60;
+            if (e.y < 76) e.vy = 65;
+            if (e.x < e.patrolMin) { e.x = e.patrolMin; e.vx = Math.abs(e.spd * 1.15); }
+            if (e.x > e.patrolMax) { e.x = e.patrolMax; e.vx = -Math.abs(e.spd * 1.15); }
           } else {
             e.x += e.vx * dt;
             if (e.x < e.patrolMin) e.vx = Math.abs(e.spd);
@@ -4699,8 +4718,8 @@ class SeoulCatGame {
       }
     }
 
-    // Periodic Seoul vehicles: Stage 3 따릉이 Bike, Stage 4 배달 오토바이!
-    if ((this.stageIdx === 2 || this.stageIdx === 3) && !s.boss.active) {
+    // Periodic Seoul vehicles: Stage 3 따릉이 Bike, Stage 4 배달 오토바이! (paused during Ambush & Boss!)
+    if ((this.stageIdx === 2 || this.stageIdx === 3) && !s.boss.active && !s.ambush.active) {
       if (s.activeVehicle) {
         const v = s.activeVehicle;
         v.x += v.vx * dt;
@@ -5311,6 +5330,17 @@ class SeoulCatGame {
     ctx.font = 'bold 9.5px monospace';
     ctx.textAlign = 'right';
     ctx.fillText(`🔔${this.bellsCollected}/3 ${String(this.score).padStart(6, '0')}`, W - 138, 18);
+
+    // Live Ambush Remaining Counter (center top below HUD bar!)
+    if (this.stage.ambush.active && !this.stage.ambush.cleared) {
+      const rem = this.stage.ambush.queue.length + this.stage.ambush.spawned.filter((e) => !e.dead).length;
+      ctx.fillStyle = 'rgba(211, 47, 47, 0.88)';
+      ctx.fillRect(W / 2 - 58, 34, 116, 15);
+      ctx.fillStyle = '#fff9c4';
+      ctx.font = 'bold 8.5px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(`⚔️ 골목 매복 남은 적: ${rem}`, W / 2, 44);
+    }
 
     // Live Combo / Cheese Fever Pill (top-left below HUD bar)
     if (this.feverTimer > 0) {
