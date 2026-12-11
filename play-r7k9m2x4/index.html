@@ -939,10 +939,37 @@ class SoundEngine {
     this._playNoise(0.08, 0.06, 600, 2400, 0);
   }
 
+  // 보스 4종 처치/퇴장 전용 단말마 효과음!
+  bossDefeatCry(kind) {
+    if (kind === 'king_rat') {
+      // 대왕 시궁쥐: "찌지직!! 찍!"
+      this._playTone(1380, 0.06, 'square', 0.09, 0.00, 2150);
+      this._playTone(1650, 0.06, 'square', 0.09, 0.07, 2450);
+      this._playTone(1950, 0.08, 'sawtooth', 0.08, 0.14, 1200);
+      this._playTone(1500, 0.10, 'square', 0.08, 0.23, 2300);
+    } else if (kind === 'mackerel_cat') {
+      // 날쌘 고등어냥: "으아아앙~!" (길게 늘어지는 고양이 울음)
+      this._playTone(680, 0.14, 'triangle', 0.16, 0.00, 960);
+      this._playTone(960, 0.28, 'sawtooth', 0.11, 0.12, 410);
+      this._playTone(950, 0.28, 'sine', 0.13, 0.12, 390);
+    } else if (kind === 'tuxedo_cat') {
+      // 덩치 턱시도냥: "캬아아악!!" (거친 하악질 + 비명)
+      this._playNoise(0.32, 0.14, 1900, 7200, 0.00);
+      this._playTone(860, 0.12, 'sawtooth', 0.13, 0.00, 1360);
+      this._playTone(1340, 0.24, 'sawtooth', 0.12, 0.11, 460);
+    } else if (kind === 'jindo') {
+      // 백구 진돗개: "크어헝… 낑~" (묵직하게 항복하는 개 울음)
+      this._playNoise(0.14, 0.09, 320, 1600, 0.00);
+      this._playTone(290, 0.16, 'sawtooth', 0.15, 0.00, 410);
+      this._playTone(410, 0.26, 'triangle', 0.18, 0.14, 140);
+      this._playTone(540, 0.16, 'sine', 0.11, 0.36, 350);
+    }
+  }
+
   // 보스/스테이지 클리어
-  bossClear() {
+  bossClear(delay = 0) {
     [523, 659, 784, 1046, 988, 1046, 1318].forEach((f, idx) => {
-      this._playTone(f, idx === 6 ? 0.35 : 0.10, 'square', 0.07, idx * 0.085);
+      this._playTone(f, idx === 6 ? 0.35 : 0.10, 'square', 0.07, delay + idx * 0.085);
     });
   }
 
@@ -5089,7 +5116,8 @@ class SeoulCatGame {
     this.hitstop = 0;
     s.projectiles = [];
     this.sound.stopBGM();
-    this.sound.bossClear();
+    this.sound.bossDefeatCry(b.kind);
+    this.sound.bossClear(0.38);
     const rank = this.bellsCollected === 3 ? 'S' : (this.bellsCollected === 2 ? 'A' : 'B');
     const bellBonus = this.bellsCollected === 3 ? 1000 : (this.bellsCollected === 2 ? 500 : 0);
     this._addScore(1000 * (this.stageIdx + 1) + bellBonus, b.x + 12, b.y - 12, `보스 격파! ${rank}랭크`);
