@@ -5046,20 +5046,34 @@ class SeoulCatGame {
       }
     }
 
-    // Soft separation between ground enemies so 3-4 rival kittens/rats NEVER stack into a single blob!
-    const grounds = s.enemies.filter((en) => !en.dead && !en.flying && !en.rolling);
+    // Deadlock-free ground enemy bump & separation (classic arcade turn-apart so enemies NEVER freeze nose-to-nose!)
+    const grounds = s.enemies.filter((en) => !en.dead && !en.flying && !en.rolling && en.hurtTimer <= 0);
     for (let i = 0; i < grounds.length; i++) {
       for (let j = i + 1; j < grounds.length; j++) {
-        const a = grounds[i];
-        const b = grounds[j];
-        if (Math.abs(a.y - b.y) > 20) continue;
-        const dx = b.x - a.x;
+        const e1 = grounds[i];
+        const e2 = grounds[j];
+        if (Math.abs(e1.y - e2.y) > 20) continue;
+        const left = e1.x <= e2.x ? e1 : e2;
+        const right = e1.x <= e2.x ? e2 : e1;
+        const gap = right.x - left.x;
         const minGap = 28;
-        if (Math.abs(dx) < minGap) {
-          const push = (minGap - Math.abs(dx)) * 0.35;
-          const dir = dx >= 0 ? 1 : -1;
-          a.x -= dir * push;
-          b.x += dir * push;
+        if (gap < minGap) {
+          // Only turn apart when approaching each other or stacked; respect patrol bounds so neither gets trapped!
+          const approaching = left.vx > 0 && right.vx < 0;
+          const stacked = gap < 16;
+          if (approaching || stacked) {
+            if (left.x > left.patrolMin + 8) {
+              left.vx = -Math.abs(left.spd);
+              left.turnCd = 0.70;
+            }
+            if (right.x < right.patrolMax - 8) {
+              right.vx = Math.abs(right.spd);
+              right.turnCd = 0.70;
+            }
+            const nudge = Math.min(4, (minGap - gap) * 0.25);
+            left.x -= nudge;
+            right.x += nudge;
+          }
         }
       }
     }
