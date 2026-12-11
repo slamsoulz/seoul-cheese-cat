@@ -3632,6 +3632,7 @@ class SeoulCatGame {
     this.camX = 0;
     this.player = null;
     this.viewW = CANVAS_W;
+    this.mobileZoom = 1.0;
 
     this._syncViewport();
     window.addEventListener('resize', () => this._syncViewport());
@@ -3664,6 +3665,8 @@ class SeoulCatGame {
     const aspect = Math.max(1.33, Math.min(2.35, rect.width / rect.height));
     const logicalW = Math.round(VIEW_H * aspect);
     this.viewW = logicalW;
+    // Compact mobile landscape (height <= 520px): clean 1.22x camera zoom so Rocky & enemies are ~22% larger!
+    this.mobileZoom = rect.height <= 520 ? Math.min(1.22, Math.max(1.14, logicalW / 470)) : 1.0;
     const targetW = logicalW * 2;
     const targetH = VIEW_H * 2;
     if (this.canvas.width !== targetW || this.canvas.height !== targetH) {
@@ -4400,7 +4403,7 @@ class SeoulCatGame {
         if (bossOnGround) b.vy = -175;
       }
 
-      b.exited = b.x > this.camX + this.viewW + 36;
+      b.exited = b.x > this.camX + (this.viewW / (this.mobileZoom || 1)) + 36;
 
       // Rocky happy victory hops!
       const p = this.player;
@@ -4466,18 +4469,23 @@ class SeoulCatGame {
     this._updateProjectiles(dt);
     this._updateParticles(dt);
 
-    // Camera follow (centers Arena / Ambush cleanly even on ultra-wide 20:9 phones!)
+    // Camera follow (centers Arena / Ambush cleanly on PC & 1.22x zoomed mobile!)
     const s = this.stage;
-    const extraW = Math.max(0, this.viewW - CANVAS_W);
+    const visW = this.viewW / (this.mobileZoom || 1);
+    const extraW = visW - CANVAS_W;
     if (s.boss.active) {
-      const targetCam = s.arenaX - extraW / 2;
+      const targetCam = extraW >= 0
+        ? s.arenaX - extraW / 2
+        : Math.max(s.arenaX, Math.min(s.levelEnd - visW, this.player.x - visW * 0.45));
       this.camX += (targetCam - this.camX) * Math.min(1, dt * 8);
     } else if (s.ambush.active && !s.ambush.cleared) {
-      const targetCam = s.ambush.x - extraW / 2;
+      const targetCam = extraW >= 0
+        ? s.ambush.x - extraW / 2
+        : Math.max(s.ambush.x, Math.min(s.ambush.endX - visW, this.player.x - visW * 0.45));
       this.camX += (targetCam - this.camX) * Math.min(1, dt * 8);
     } else {
-      const maxCam = Math.max(0, s.levelEnd - this.viewW);
-      const targetCam = Math.max(0, Math.min(maxCam, this.player.x - this.viewW * 0.30));
+      const maxCam = Math.max(0, s.levelEnd - visW);
+      const targetCam = Math.max(0, Math.min(maxCam, this.player.x - visW * 0.30));
       this.camX += (targetCam - this.camX) * Math.min(1, dt * 7);
     }
   }
@@ -5416,7 +5424,7 @@ class SeoulCatGame {
           const isBike = this.stageIdx === 2;
           s.activeVehicle = {
             kind: isBike ? 'bike' : 'moto',
-            x: this.camX + this.viewW + 24,
+            x: this.camX + (this.viewW / (this.mobileZoom || 1)) + 24,
             y: GROUND_Y - (isBike ? 24 : 25),
             w: isBike ? 36 : 44,
             h: isBike ? 24 : 25,
@@ -5809,11 +5817,19 @@ class SeoulCatGame {
     const sx = this.shakeTimer > 0 ? (Math.random() - 0.5) * this.shakeMag * 2 : 0;
     const sy = this.shakeTimer > 0 ? (Math.random() - 0.5) * this.shakeMag * 2 : 0;
 
+    const z = this.mobileZoom || 1.0;
+    const visW = W / z;
+    const camOffY = z > 1 ? 35 : 0;
+
     ctx.save();
     ctx.translate(Math.round(sx), Math.round(sy));
+    if (z > 1) {
+      ctx.scale(z, z);
+      ctx.translate(0, -camOffY);
+    }
 
     // Parallax Seoul background (true 1:1 ratio + extended foreground road below!)
-    drawBackground(ctx, this.stageIdx, this.camX, this.time, W, CANVAS_H, GROUND_Y, VIEW_H);
+    drawBackground(ctx, this.stageIdx, this.camX, this.time, visW, CANVAS_H, GROUND_Y, VIEW_H);
 
     // World space
     ctx.save();
