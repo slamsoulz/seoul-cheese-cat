@@ -3945,6 +3945,7 @@ class SeoulCatGame {
           <p class="subtitle">맑은 낮 · 비 오는 시장 · 한강 노을 · 네온 밤거리를 넘어 엄마 품으로!</p>
           <div class="btn-row">
             <button class="primary-btn" id="start-btn">▶ 모험 시작 (${SPEED_TIERS[selSpeed].label} · ${selStage + 1}판)</button>
+            ${this.hiddenUnlocked ? `<button class="primary-btn" id="main-boss-rush-btn" style="background:linear-gradient(180deg,#ff7043,#d84315);color:#fff;">🔥 히든 보스러시</button>` : ''}
           </div>
           <div class="btn-row" style="margin-top:8px;">
             ${[1, 2, 3].map((s) => `<button class="secondary-btn ${selSpeed === s ? 'selected' : ''}" data-spd="${s}">${s}배속${s > this.unlockedSpeed ? ' 🔒' : ''}</button>`).join('')}
@@ -3984,6 +3985,8 @@ class SeoulCatGame {
       this.overlayEl.querySelectorAll('[data-end]').forEach((b) => {
         b.addEventListener('click', () => { this.previewEnding(Number(b.dataset.end)); });
       });
+      const mainBrBtn = this.overlayEl.querySelector('#main-boss-rush-btn');
+      if (mainBrBtn) mainBrBtn.addEventListener('click', () => { this.score = 0; this.startBossRush(); });
       const brBtn = this.overlayEl.querySelector('#boss-rush-btn');
       if (brBtn) brBtn.addEventListener('click', () => { this.score = 0; this.startBossRush(); });
     };
