@@ -72,60 +72,60 @@ canvas#game {
 
 .pad-left {
   position: absolute;
-  left: max(14px, env(safe-area-inset-left));
-  bottom: max(12px, env(safe-area-inset-bottom));
+  left: max(10px, env(safe-area-inset-left));
+  bottom: max(8px, env(safe-area-inset-bottom));
   display: flex;
-  gap: 12px;
+  gap: 9px;
   pointer-events: auto;
 }
 
 .pad-right {
   position: absolute;
-  right: max(14px, env(safe-area-inset-right));
-  bottom: max(12px, env(safe-area-inset-bottom));
+  right: max(10px, env(safe-area-inset-right));
+  bottom: max(8px, env(safe-area-inset-bottom));
   display: flex;
-  gap: 14px;
+  gap: 10px;
   align-items: flex-end;
   pointer-events: auto;
 }
 
 .ctrl-btn {
-  width: clamp(56px, 12.5vw, 76px);
-  height: clamp(56px, 12.5vw, 76px);
+  width: clamp(40px, 12.5dvh, 56px);
+  height: clamp(40px, 12.5dvh, 56px);
   border-radius: 50%;
-  border: 2.5px solid rgba(255, 255, 255, 0.55);
-  background: rgba(20, 26, 40, 0.45);
-  backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
-  color: #fff;
+  border: 2px solid rgba(255, 255, 255, 0.45);
+  background: rgba(20, 26, 40, 0.36);
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
+  color: rgba(255, 255, 255, 0.92);
   font-weight: 800;
-  font-size: clamp(18px, 3.6vw, 24px);
+  font-size: clamp(14px, 3.8dvh, 20px);
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  line-height: 1.05;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35), inset 0 2px 4px rgba(255, 255, 255, 0.2);
+  line-height: 1.02;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.28), inset 0 1px 3px rgba(255, 255, 255, 0.18);
   transition: transform 0.05s ease, background 0.05s ease;
   cursor: pointer;
 }
 
 .ctrl-btn .sub {
-  font-size: clamp(9px, 1.7vw, 11px);
+  font-size: clamp(7.5px, 2dvh, 9.5px);
   font-weight: 700;
-  opacity: 0.9;
-  margin-top: 2px;
+  opacity: 0.88;
+  margin-top: 1px;
 }
 
 .ctrl-btn.btn-a {
-  background: rgba(242, 140, 40, 0.62);
-  border-color: rgba(255, 224, 150, 0.85);
+  background: rgba(242, 140, 40, 0.46);
+  border-color: rgba(255, 224, 150, 0.72);
 }
 
 .ctrl-btn.btn-b {
-  background: rgba(65, 165, 245, 0.62);
-  border-color: rgba(185, 232, 255, 0.85);
-  margin-bottom: 10px;
+  background: rgba(65, 165, 245, 0.46);
+  border-color: rgba(185, 232, 255, 0.72);
+  margin-bottom: 6px;
 }
 
 .ctrl-btn.active {
@@ -263,13 +263,13 @@ canvas#game {
 }
 
 .primary-btn {
-  padding: 9px 18px;
+  padding: clamp(6px, 1.8dvh, 9px) clamp(12px, 3vw, 18px);
   border-radius: 10px;
   border: 2px solid #ffe299;
   background: linear-gradient(180deg, #ff9d2e, #e06b12);
   color: #fff;
   font-weight: 800;
-  font-size: clamp(12px, 2.3vw, 15px);
+  font-size: clamp(11px, 3dvh, 14px);
   cursor: pointer;
   box-shadow: 0 3px 0 #8a3a00;
 }
