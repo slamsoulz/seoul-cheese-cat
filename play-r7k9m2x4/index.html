@@ -1073,6 +1073,12 @@ class SoundEngine {
 // === sprites.js ===
 // 《치즈냥 서울대모험》 16-bit Pixel Art Sprite Renderer (AI Pixel Sprites + Crisp Props)
 
+// Runtime visual scale boost for compact mobile screens (keeps feet planted flush on ground!)
+let MOBILE_CHAR_SCALE = 1.0;
+function setMobileCharScale(s = 1.0) {
+  MOBILE_CHAR_SCALE = s;
+}
+
 function px(ctx, x, y, w, h, color) {
   ctx.fillStyle = color;
   ctx.fillRect(Math.floor(x), Math.floor(y), Math.floor(w), Math.floor(h));
@@ -1328,7 +1334,7 @@ function drawRocky(ctx, x, y, facing, state, t, comboStep = 1, invuln = 0, carry
     ctx.save();
     if (state === 'hurt') ctx.filter = 'brightness(1.35) saturate(1.4)';
     else if (fever) ctx.filter = 'brightness(1.16) saturate(1.25)';
-    drawSpriteCenteredBottom(ctx, img, cx, bottomY + dy, 31, facing === -1, sx, sy, rot);
+    drawSpriteCenteredBottom(ctx, img, cx, bottomY + dy, Math.round(31 * MOBILE_CHAR_SCALE), facing === -1, sx, sy, rot);
     ctx.restore();
 
     // Carrying kitten gently in mouth (3x true ending!)
@@ -1766,7 +1772,7 @@ function drawContainer(ctx, c, t) {
   if (spec && ASSETS[spec.key] && ASSETS[spec.key].complete && ASSETS[spec.key].naturalWidth > 0) {
     ctx.save();
     if (opened) ctx.filter = 'brightness(0.68) saturate(0.55)';
-    drawSpriteCenteredBottom(ctx, ASSETS[spec.key], cx, bottomY, spec.h, false);
+    drawSpriteCenteredBottom(ctx, ASSETS[spec.key], cx, bottomY, Math.round(spec.h * (1 + (MOBILE_CHAR_SCALE - 1) * 0.65)), false);
     ctx.restore();
     if (!opened && Math.floor(t * 5 + c.x) % 5 === 0) {
       ctx.fillStyle = '#fff59d';
@@ -1835,7 +1841,7 @@ function drawFood(ctx, f, t) {
       ctx.arc(cx, bottomY - 9, 15, 0, Math.PI * 2);
       ctx.fill();
     }
-    drawSpriteCenteredBottom(ctx, ASSETS[spec.key], cx, bottomY + 1, spec.h, false);
+    drawSpriteCenteredBottom(ctx, ASSETS[spec.key], cx, bottomY + 1, Math.round(spec.h * (1 + (MOBILE_CHAR_SCALE - 1) * 0.85)), false);
     return;
   }
 
@@ -1986,7 +1992,7 @@ function drawEnemy(ctx, e, t) {
     const sx = e.flying ? 1 + Math.sin(t * 24) * 0.06 : 1;
     const rot = e.kind === 'can' ? t * (facingRight ? 9 : -9) : 0;
     // All enemy sprites naturally face LEFT, so flip when moving RIGHT!
-    drawSpriteCenteredBottom(ctx, ASSETS[spec.key], cx, bottomY + bob, spec.h, facingRight, sx, 1, rot);
+    drawSpriteCenteredBottom(ctx, ASSETS[spec.key], cx, bottomY + bob, Math.round(spec.h * MOBILE_CHAR_SCALE), facingRight, sx, 1, rot);
     ctx.restore();
     return;
   }
@@ -2149,7 +2155,8 @@ function drawBoss(ctx, b, t) {
       ctx.filter = 'saturate(1.38) contrast(1.08)';
     }
     // Natural boss sprite facing is LEFT (-1), so flip when facing RIGHT (+1)!
-    drawSpriteCenteredBottom(ctx, img, cx, bottomY + dy, hMap[b.kind] || 54, drawFacing === 1, sx, sy, rot);
+    const bossScale = 1 + (MOBILE_CHAR_SCALE - 1) * 0.65;
+    drawSpriteCenteredBottom(ctx, img, cx, bottomY + dy, Math.round((hMap[b.kind] || 54) * bossScale), drawFacing === 1, sx, sy, rot);
     ctx.restore();
 
     // Telegraph "!" warning badge above boss during windup
@@ -3882,8 +3889,10 @@ class SeoulCatGame {
     const aspect = Math.max(1.33, Math.min(2.35, rect.width / rect.height));
     const logicalW = Math.round(VIEW_H * aspect);
     this.viewW = logicalW;
-    // Compact mobile landscape (height <= 520px): clean 1.22x camera zoom so Rocky & enemies are ~22% larger!
-    this.mobileZoom = rect.height <= 520 ? Math.min(1.22, Math.max(1.14, logicalW / 470)) : 1.0;
+    // Compact mobile landscape (height <= 520px): clean 1.22x camera zoom + 1.28x character scale -> super readable!
+    const isMobile = rect.height <= 520;
+    this.mobileZoom = isMobile ? Math.min(1.22, Math.max(1.14, logicalW / 470)) : 1.0;
+    this.mobileCharScale = isMobile ? 1.28 : 1.0;
     const targetW = logicalW * 2;
     const targetH = VIEW_H * 2;
     if (this.canvas.width !== targetW || this.canvas.height !== targetH) {
@@ -6113,15 +6122,20 @@ class SeoulCatGame {
     ctx.clearRect(0, 0, W, VIEW_H);
 
     if (this.mode === 'title') {
+      setMobileCharScale(this.mobileCharScale || 1.0);
       drawBackground(ctx, 0, this.time * 24, this.time, W, CANVAS_H, GROUND_Y, VIEW_H);
       drawRocky(ctx, Math.round(W * 0.18), GROUND_Y - 20, 1, 'run', this.time);
       return;
     }
 
     if (this.mode === 'ending') {
+      // Keep ending panorama & 9-character lineup at exact 1.0x composition!
+      setMobileCharScale(1.0);
       this._renderEnding(ctx);
       return;
     }
+
+    setMobileCharScale(this.mobileCharScale || 1.0);
 
     const s = this.stage;
     const sx = this.shakeTimer > 0 ? (Math.random() - 0.5) * this.shakeMag * 2 : 0;
