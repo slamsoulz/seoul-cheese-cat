@@ -3201,6 +3201,21 @@ function buildStage(stageIdx, speedMult = 1, forceCatMom = false) {
         warn: false
       });
     });
+    // Stage 4 Night Overflowing Sewers added for maximum final-stage intensity!
+    [620, 1280, 2290, 2655].forEach((sx, idx) => {
+      hazards.push({
+        kind: 'sewer',
+        x: sx,
+        y: GROUND_Y - 58,
+        w: 28,
+        maxH: 58,
+        jetH: 0,
+        waveSpan: 0,
+        timer: idx * 1.15,
+        active: false,
+        warn: false
+      });
+    });
 
     enemies.push(
       makeEnemy(245, GROUND_Y, 'rat', speedMult * 1.1),
@@ -3331,6 +3346,78 @@ function buildStage(stageIdx, speedMult = 1, forceCatMom = false) {
   };
 }
 
+// Hidden Mode (Unlocked after 3x Stage 4): 3배속 1·2·3탄 보스 연속 러시!
+function buildBossRushStage(roundIdx) {
+  const meta = STAGE_META[roundIdx]; // 0: 대왕 시궁쥐, 1: 고등어냥, 2: 턱시도냥
+  const arenaX = 0;
+  const levelEnd = CANVAS_W;
+  const T1 = 174;
+  const T2 = 126;
+
+  const bossDims = {
+    king_rat:     { w: 40, h: 36 },
+    mackerel_cat: { w: 36, h: 34 },
+    tuxedo_cat:   { w: 42, h: 37 }
+  }[meta.bossKind];
+
+  const boss = {
+    kind: meta.bossKind,
+    name: meta.bossName,
+    x: CANVAS_W - 102,
+    y: GROUND_Y - bossDims.h,
+    w: bossDims.w,
+    h: bossDims.h,
+    vx: 0,
+    vy: 0,
+    facing: -1,
+    hp: meta.bossHp,
+    maxHp: meta.bossHp,
+    active: true,
+    defeated: false,
+    defeatTimer: 0,
+    state: 'idle',
+    stateTimer: 0.9,
+    telegraph: 0,
+    hurtTimer: 0,
+    patternIdx: 0,
+    subCount: 0,
+    wantsPlatform: false
+  };
+
+  return {
+    meta: {
+      ...meta,
+      num: roundIdx + 1,
+      title: `히든 보스러시 ${roundIdx + 1}/3 · ${meta.bossName}`,
+      weather: '3배속 보스러시',
+      bgm: 'boss'
+    },
+    stageIdx: roundIdx,
+    arenaX,
+    levelEnd,
+    checkpointX: 48,
+    ambush: { x: -999, endX: -999, active: false, cleared: true, spawnTimer: 0, queue: [], spawned: [] },
+    platforms: [
+      { x: 50,  y: T1, w: 80, h: 12 },
+      { x: 350, y: T1, w: 80, h: 12 },
+      { x: 194, y: T2, w: 92, h: 12 }
+    ],
+    containers: [],
+    enemies: [],
+    hazards: [],
+    foods: roundIdx > 0 ? [{
+      x: 233, y: T2 - 14, w: 14, h: 12, vx: 0, vy: 0, kind: 'golden_tuna', pts: 300, heal: 1, grounded: true
+    }] : [],
+    bells: [],
+    catMom: null,
+    boss,
+    projectiles: [],
+    vehicleTimer: 999,
+    vehicleWarn: 0,
+    activeVehicle: null
+  };
+}
+
 
 // === game.js ===
 // 《치즈냥 서울대모험》 Main Game Engine (60fps Pixel Action)
@@ -3372,6 +3459,9 @@ class SeoulCatGame {
     this.lives = MAX_LIVES;
     this.adReviveUsed = false;
     this.catMomSeenInRun = false;
+    this.isBossRush = false;
+    this.bossRushRound = 0;
+    this.hiddenUnlocked = localStorage.getItem('rocky_hidden_unlocked') === '1';
 
     // Combo, Fever & Collectibles
     this.combo = 0;
@@ -3470,6 +3560,8 @@ class SeoulCatGame {
 
   startRun(startStage = 0, speedTier = 1, skipIntro = false) {
     this.sound.unlock();
+    this.isBossRush = false;
+    this.bossRushRound = 0;
     this.speedTier = speedTier;
     this.sound.setSpeedMultiplier(SPEED_TIERS[speedTier].mult);
     this.stageIdx = startStage;
@@ -3489,6 +3581,43 @@ class SeoulCatGame {
       this.mode = 'playing';
     }
     this._syncTouchVisibility();
+  }
+
+  startBossRush() {
+    this.sound.unlock();
+    this.isBossRush = true;
+    this.bossRushRound = 0;
+    this.speedTier = 3; // Fixed 3배속!
+    this.sound.setSpeedMultiplier(SPEED_TIERS[3].mult);
+    this.lives = MAX_LIVES;
+    this.adReviveUsed = false;
+    this._clearOverlay();
+    this._loadBossRushRound(0);
+    this.mode = 'playing';
+    this._syncTouchVisibility();
+  }
+
+  _loadBossRushRound(roundIdx) {
+    this.bossRushRound = roundIdx;
+    this.stageIdx = roundIdx; // uses matching Stage 1/2/3 Seoul background!
+    this.stage = buildBossRushStage(roundIdx);
+    const keepHp = roundIdx === 0 ? MAX_HP : Math.max(1, this.player ? this.player.hp : MAX_HP);
+    this.player = this._createPlayer(52);
+    this.player.hp = keepHp;
+    this.camX = 0;
+    this.shakeTimer = 0;
+    this.shakeMag = 0;
+    this.hitstop = 0;
+    this.combo = 0;
+    this.comboTimer = 0;
+    this.feverTimer = 0;
+    this.particles = [];
+    this.popups = [];
+    this.bannerText = `🔥 히든 보스러시 ${roundIdx + 1}/3`;
+    this.bannerSub = `3배속 · ${this.stage.boss.name} (${this.stage.boss.maxHp}HP) 격파하라!`;
+    this.bannerTimer = 2.1;
+    this.sound.playBGM('boss');
+    if (this.stage.boss.kind === 'tuxedo_cat') this.sound.catHiss();
   }
 
   previewEnding(tier) {
@@ -3787,9 +3916,10 @@ class SeoulCatGame {
                 ${STAGE_META.map((m) => `<button class="secondary-btn ${selStage === m.id ? 'selected' : ''}" data-stg="${m.id}">${m.num}판 ${m.weather}</button>`).join('')}
               </div>
               <div class="btn-row">
-                <button class="secondary-btn" data-end="1">엔딩1(엄마)</button>
-                <button class="secondary-btn" data-end="2">엔딩2(여친)</button>
-                <button class="secondary-btn" data-end="3">엔딩3(가족)</button>
+                <button class="secondary-btn" id="boss-rush-btn">🔥 히든(3배속 보스러시)</button>
+                <button class="secondary-btn" data-end="1">엔딩1</button>
+                <button class="secondary-btn" data-end="2">엔딩2</button>
+                <button class="secondary-btn" data-end="3">엔딩3</button>
               </div>
             </div>
           ` : ''}
@@ -3813,6 +3943,8 @@ class SeoulCatGame {
       this.overlayEl.querySelectorAll('[data-end]').forEach((b) => {
         b.addEventListener('click', () => { this.previewEnding(Number(b.dataset.end)); });
       });
+      const brBtn = this.overlayEl.querySelector('#boss-rush-btn');
+      if (brBtn) brBtn.addEventListener('click', () => { this.score = 0; this.startBossRush(); });
     };
     render();
   }
@@ -3847,7 +3979,12 @@ class SeoulCatGame {
       });
     }
     this.overlayEl.querySelector('#retry-btn').addEventListener('click', () => {
-      this.startRun(0, this.speedTier, true);
+      if (this.isBossRush) {
+        this.score = 0;
+        this.startBossRush();
+      } else {
+        this.startRun(0, this.speedTier, true);
+      }
     });
     this.overlayEl.querySelector('#home-btn').addEventListener('click', () => {
       this.mode = 'title';
@@ -3864,6 +4001,10 @@ class SeoulCatGame {
       this.unlockedSpeed = tier + 1;
       localStorage.setItem('rocky_unlocked_speed', String(this.unlockedSpeed));
     }
+    if (tier === 3) {
+      this.hiddenUnlocked = true;
+      localStorage.setItem('rocky_hidden_unlocked', '1');
+    }
 
     const texts = {
       1: {
@@ -3876,13 +4017,19 @@ class SeoulCatGame {
       },
       3: {
         title: '👨‍👩‍👧‍👦 3배속 진엔딩 · 록키 대가족',
-        desc: '도망가는 장난꾸러기 아기냥을 입에 앙 물고 엄마 품으로! 다섯 식구 완전 행복!'
+        desc: '도망가는 장난꾸러기 아기냥을 입에 앙 물고 엄마 품으로! ✨ 히든 보스러시 해금!'
+      },
+      4: {
+        title: '👑 히든 올클리어 · 서울 골목의 전설!',
+        desc: '3배속 1·2·3탄 보스 러시 완전 정복!! 온 가족이 함께 서울 밤하늘을 지켜보는 전설의 록키!'
       }
     }[tier];
 
     const nextBtn = tier < 3
       ? `<button class="primary-btn" id="next-spd-btn">⚡ ${tier + 1}배속 모드 도전!</button>`
-      : `<button class="primary-btn" id="replay-btn">🏆 3배속 최고기록 다시 도전</button>`;
+      : (tier === 3
+        ? `<button class="primary-btn" id="hidden-rush-btn">🔥 히든 스테이지 도전! (3배속 보스러시)</button>`
+        : `<button class="primary-btn" id="hidden-rush-btn">🔥 히든 보스러시 다시 도전</button>`);
 
     this.overlayEl.innerHTML = `
       <div class="ending-bar">
@@ -3897,9 +4044,10 @@ class SeoulCatGame {
 
     const nextEl = this.overlayEl.querySelector('#next-spd-btn');
     if (nextEl) nextEl.addEventListener('click', () => this.startRun(0, tier + 1, true));
-    const repEl = this.overlayEl.querySelector('#replay-btn');
-    if (repEl) repEl.addEventListener('click', () => this.startRun(0, 3, true));
+    const rushEl = this.overlayEl.querySelector('#hidden-rush-btn');
+    if (rushEl) rushEl.addEventListener('click', () => this.startBossRush());
     this.overlayEl.querySelector('#end-home-btn').addEventListener('click', () => {
+      this.isBossRush = false;
       this.mode = 'title';
       this.sound.playBGM('title');
       this._showTitleOverlay();
@@ -4046,7 +4194,19 @@ class SeoulCatGame {
       }
 
       if (this.bannerTimer <= 0) {
-        if (this.stageIdx < 3) {
+        if (this.isBossRush) {
+          if (this.bossRushRound < 2) {
+            this._loadBossRushRound(this.bossRushRound + 1);
+            this.mode = 'playing';
+          } else {
+            this._addScore(5000, this.player.x, this.player.y - 20, '히든 올클리어!');
+            this.endingTier = 4;
+            this.endingTimer = 0;
+            this.mode = 'ending';
+            this.sound.playBGM('ending3');
+            this._showEndingOverlay(4);
+          }
+        } else if (this.stageIdx < 3) {
           this._loadStage(this.stageIdx + 1);
           this.mode = 'playing';
         } else {
@@ -4498,9 +4658,14 @@ class SeoulCatGame {
         this._addScore(1000 * (this.stageIdx + 1) + bellBonus, b.x + 12, b.y - 12, `보스 격파! ${rank}랭크`);
         this._spawnSparks(b.x + b.w / 2, b.y + b.h / 2, '#ffd54f', 26);
         this.mode = 'stage_clear';
-        this.bannerText = `${s.meta.num}판 클리어! · RANK ${rank}`;
-        this.bannerSub = `🔔 황금 방울 ${this.bellsCollected}/3` + (bellBonus ? ` (+${bellBonus}점!)` : '') + (this.stageIdx < 3 ? ' · 다음 골목으로!' : ' · 엄마 품으로…');
-        this.bannerTimer = 2.9;
+        if (this.isBossRush) {
+          this.bannerText = `🔥 보스러시 ${this.bossRushRound + 1}/3 격파!`;
+          this.bannerSub = this.bossRushRound < 2 ? '다음 보스가 몰려온다! (2단 황금참치 등장!)' : '👑 3배속 히든 보스러시 완전 정복!!';
+        } else {
+          this.bannerText = `${s.meta.num}판 클리어! · RANK ${rank}`;
+          this.bannerSub = `🔔 황금 방울 ${this.bellsCollected}/3` + (bellBonus ? ` (+${bellBonus}점!)` : '') + (this.stageIdx < 3 ? ' · 다음 골목으로!' : ' · 엄마 품으로…');
+        }
+        this.bannerTimer = 2.6;
       } else if (b.comboHitsTaken >= pushThreshold) {
         // Boss shakes Rocky off far backward (no HP damage, pure tactical knockback!)
         b.comboHitsTaken = 0;
@@ -4656,22 +4821,59 @@ class SeoulCatGame {
           if (e.x > e.patrolMax) e.vx = -Math.abs(e.spd);
         }
       } else {
-        // Ground enemies
+        // Ground enemies (with platform landing for jumping rival kittens + anti-clump separation!)
+        const prevBot = e.y + e.h;
         e.vy += GRAVITY * dt;
         e.x += e.vx * dt;
         e.y += e.vy * dt;
+        e.onGround = false;
+
+        if (e.kind === 'rival_kitten' && e.vy >= 0) {
+          for (const plat of s.platforms) {
+            const horiz = e.x + e.w - 3 > plat.x && e.x + 3 < plat.x + plat.w;
+            if (horiz && prevBot <= plat.y + 6 && e.y + e.h >= plat.y) {
+              e.y = plat.y - e.h;
+              e.vy = 0;
+              e.onGround = true;
+              break;
+            }
+          }
+        }
         if (e.y + e.h >= GROUND_Y) {
           e.y = GROUND_Y - e.h;
           e.vy = 0;
+          e.onGround = true;
         }
         if (e.rolling) {
-          // Rolling can loops left across section
-          if (e.x < this.camX - 40) e.x = this.camX + CANVAS_W + 40;
+          if (e.x < this.camX - 40) e.x = this.camX + this.viewW + 40;
           e.vx = -Math.abs(e.spd);
         } else {
           if (e.hurtTimer <= 0) {
             const dist = p.x - e.x;
-            if ((e.kind === 'mouse' || e.kind === 'rival_kitten') && Math.abs(dist) < 130) {
+            if (e.kind === 'rival_kitten') {
+              e.leapCd = Math.max(0, (e.leapCd || (0.8 + (e.phase % 1.4))) - dt);
+              const rockyHigh = p.y + p.h < GROUND_Y - 22;
+              if (rockyHigh && Math.abs(dist) < 120) {
+                // Instead of clumping straight underneath Rocky: either leap up to chase OR flank at staggered offset!
+                const flankOffset = Math.sin(e.phase * 3) >= 0 ? 52 : -52;
+                const desiredX = p.x + flankOffset;
+                const fd = desiredX - e.x;
+                if (e.onGround && e.leapCd <= 0 && Math.abs(dist) < 88 && Math.sin(e.phase * 5) > -0.2) {
+                  e.vy = -318;
+                  e.vx = Math.sign(dist || 1) * e.spd * 1.15;
+                  e.leapCd = 2.0 + Math.random() * 1.0;
+                } else if (Math.abs(fd) > 10) {
+                  e.vx = Math.sign(fd) * e.spd * 1.05;
+                } else {
+                  e.vx = Math.sign(Math.sin(this.time * 2.5 + e.phase)) * e.spd * 0.7;
+                }
+              } else if (Math.abs(dist) < 145) {
+                e.vx = Math.sign(dist || -1) * e.spd * 1.12;
+              } else {
+                if (e.x < e.patrolMin) e.vx = Math.abs(e.spd);
+                if (e.x > e.patrolMax) e.vx = -Math.abs(e.spd);
+              }
+            } else if (e.kind === 'mouse' && Math.abs(dist) < 130) {
               e.vx = Math.sign(dist || -1) * e.spd * 1.15;
             } else {
               if (e.x < e.patrolMin) e.vx = Math.abs(e.spd);
@@ -4684,6 +4886,24 @@ class SeoulCatGame {
 
       if (this._aabb(p, e)) {
         this._damagePlayer(p.x < e.x ? -1 : 1);
+      }
+    }
+
+    // Soft separation between ground enemies so 3-4 rival kittens/rats NEVER stack into a single blob!
+    const grounds = s.enemies.filter((en) => !en.dead && !en.flying && !en.rolling);
+    for (let i = 0; i < grounds.length; i++) {
+      for (let j = i + 1; j < grounds.length; j++) {
+        const a = grounds[i];
+        const b = grounds[j];
+        if (Math.abs(a.y - b.y) > 20) continue;
+        const dx = b.x - a.x;
+        const minGap = 28;
+        if (Math.abs(dx) < minGap) {
+          const push = (minGap - Math.abs(dx)) * 0.35;
+          const dir = dx >= 0 ? 1 : -1;
+          a.x -= dir * push;
+          b.x += dir * push;
+        }
       }
     }
   }
@@ -4737,32 +4957,35 @@ class SeoulCatGame {
       }
     }
 
-    // Periodic Seoul vehicles: Stage 3 따릉이 Bike, Stage 4 배달 오토바이! (paused during Ambush & Boss!)
-    if ((this.stageIdx === 2 || this.stageIdx === 3) && !s.boss.active && !s.ambush.active) {
-      if (s.activeVehicle) {
-        const v = s.activeVehicle;
-        v.x += v.vx * dt;
-        const hitBox = { x: v.x + 4, y: v.y + 4, w: v.w - 8, h: v.h - 4 };
-        if (this._aabb(p, hitBox)) {
-          this._damagePlayer(-1);
-        }
-        if (v.x < this.camX - 80) {
-          s.activeVehicle = null;
-          s.vehicleTimer = (4.6 + Math.random() * 2.5) / spdMult;
-        }
-      } else {
+    // Periodic Seoul vehicles: Stage 3 따릉이 Bike, Stage 4 배달 오토바이!
+    // Always advance an already-spawned vehicle offscreen, and NEVER leave warning blinking during ambush/boss!
+    if (s.activeVehicle) {
+      const v = s.activeVehicle;
+      v.x += v.vx * dt;
+      const hitBox = { x: v.x + 4, y: v.y + 4, w: v.w - 8, h: v.h - 4 };
+      if (this._aabb(p, hitBox)) {
+        this._damagePlayer(-1);
+      }
+      if (v.x < this.camX - 90) {
+        s.activeVehicle = null;
+        s.vehicleTimer = (5.0 + Math.random() * 2.6) / spdMult;
+      }
+    }
+
+    if ((this.stageIdx === 2 || this.stageIdx === 3) && !this.isBossRush && !s.boss.active && !s.ambush.active) {
+      if (!s.activeVehicle) {
         s.vehicleTimer -= dt;
-        if (s.vehicleTimer <= 0.9 && s.vehicleWarn <= 0) {
-          s.vehicleWarn = 0.9;
-          if (this.stageIdx === 2) this.sound.bikeBell();
-          else this.sound.motoHorn();
-        }
-        if (s.vehicleWarn > 0) s.vehicleWarn -= dt;
-        if (s.vehicleTimer <= 0) {
+        if (s.vehicleTimer <= 0.85 && s.vehicleTimer > 0) {
+          if (s.vehicleWarn <= 0) {
+            if (this.stageIdx === 2) this.sound.bikeBell();
+            else this.sound.motoHorn();
+          }
+          s.vehicleWarn = s.vehicleTimer;
+        } else if (s.vehicleTimer <= 0) {
           const isBike = this.stageIdx === 2;
           s.activeVehicle = {
             kind: isBike ? 'bike' : 'moto',
-            x: this.camX + CANVAS_W + 24,
+            x: this.camX + this.viewW + 24,
             y: GROUND_Y - (isBike ? 24 : 25),
             w: isBike ? 36 : 44,
             h: isBike ? 24 : 25,
@@ -4771,6 +4994,9 @@ class SeoulCatGame {
           s.vehicleWarn = 0;
         }
       }
+    } else {
+      // Clear blinking warning immediately if boss or ambush started!
+      s.vehicleWarn = 0;
     }
   }
 
@@ -5332,10 +5558,13 @@ class SeoulCatGame {
 
     // Stage label + Mini Progress Bar to Boss!
     const centerHudX = W / 2 - 36;
-    ctx.fillStyle = '#ffffff';
+    ctx.fillStyle = this.isBossRush ? '#ffab40' : '#ffffff';
     ctx.font = 'bold 9px sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText(`${this.stage.meta.num}판 ${this.stage.meta.weather} · ${SPEED_TIERS[this.speedTier].label}`, centerHudX, 13);
+    const hudTitle = this.isBossRush
+      ? `🔥 히든 보스러시 ${this.bossRushRound + 1}/3 · 3배속`
+      : `${this.stage.meta.num}판 ${this.stage.meta.weather} · ${SPEED_TIERS[this.speedTier].label}`;
+    ctx.fillText(hudTitle, centerHudX, 13);
 
     const progW = 96;
     const progX = centerHudX - progW / 2;
@@ -5455,6 +5684,21 @@ class SeoulCatGame {
           const hx = off + 232 + Math.sin(t * 3 + i * 1.7) * 18;
           drawHeart(ctx, hx, hy, true);
         }
+      }
+    } else if (this.endingTier === 4) {
+      // Hidden Boss Rush All-Clear Legend Finale: Mom Cat + Girlfriend + 3 Kittens + Rocky celebrating!
+      drawShadow(ctx, off + 135, floorY + 2, 210, 0.36);
+      drawMomCat(ctx, off + 146, floorY - 21, this.time, true);
+      drawGirlfriendCat(ctx, off + 276, floorY - 20, this.time, -1);
+      drawKitten(ctx, off + 250, floorY - 10, this.time, 0, -1);
+      drawKitten(ctx, off + 296, floorY - 10, this.time, 1, -1);
+      drawKitten(ctx, off + 186, floorY - 10, this.time, 2, 1);
+      const hop = -Math.abs(Math.sin(t * 6)) * 10;
+      drawRocky(ctx, off + 216, floorY - 20 + hop, Math.sin(t * 2) >= 0 ? 1 : -1, hop < -2 ? 'jump' : 'idle', this.time, 1, 0, false, true);
+      for (let i = 0; i < 6; i++) {
+        const hy = floorY - 52 - ((t * 20 + i * 14) % 52);
+        const hx = off + 165 + i * 26 + Math.sin(t * 3 + i) * 10;
+        drawHeart(ctx, hx, hy, true);
       }
     } else {
       drawShadow(ctx, off + 158, floorY + 2, 80, 0.36);
