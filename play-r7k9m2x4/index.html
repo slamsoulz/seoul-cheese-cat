@@ -3500,6 +3500,8 @@ class SeoulCatGame {
     this.isBossRush = false;
     this.bossRushRound = 0;
     this.hiddenUnlocked = localStorage.getItem('rocky_hidden_unlocked') === '1';
+    this.allCleared = localStorage.getItem('rocky_all_cleared') === '1';
+    this.devUnlocked = false;
 
     // Combo, Fever & Collectibles
     this.combo = 0;
@@ -3666,7 +3668,7 @@ class SeoulCatGame {
     this.endingTimer = 0;
     this.mode = 'ending';
     this.sound.playBGM(tier >= 3 ? 'ending3' : `ending${tier}`);
-    this._showEndingOverlay(tier);
+    this._showEndingOverlay(tier, true);
   }
 
   _loadStage(idx) {
@@ -3933,31 +3935,44 @@ class SeoulCatGame {
   _showTitleOverlay() {
     this.overlayEl.classList.add('interactive');
     this._syncTouchVisibility();
-    let selSpeed = this.speedTier;
+    const maxAvailSpeed = () => (this.devUnlocked ? 3 : this.unlockedSpeed);
+    let selSpeed = Math.min(this.speedTier, maxAvailSpeed());
     let selStage = 0;
-    let showTestMenu = false;
+    let showGallery = false;
+    let titleTaps = 0;
+    let lastTapTs = 0;
 
     const render = () => {
+      const availSpeed = maxAvailSpeed();
+      if (selSpeed > availSpeed) selSpeed = availSpeed;
+      const canRush = this.hiddenUnlocked || this.devUnlocked;
+      const canGallery = this.allCleared || this.devUnlocked;
+      const speedList = [1, 2, 3].filter((s) => s <= availSpeed);
+      const startLabel = canGallery && selStage > 0
+        ? `▶ 모험 시작 (${SPEED_TIERS[selSpeed].label} · ${selStage + 1}판)`
+        : (availSpeed > 1 ? `▶ 모험 시작 (${SPEED_TIERS[selSpeed].label})` : '▶ 모험 시작');
+
       this.overlayEl.innerHTML = `
         <div class="panel title-panel">
           <div class="title-badge">SEOUL PIXEL ACTION</div>
-          <h1>🐱 치즈냥 서울대모험</h1>
+          <h1 id="title-heading" style="cursor:pointer;user-select:none;">🐱 치즈냥 서울대모험</h1>
           <p class="subtitle">맑은 낮 · 비 오는 시장 · 한강 노을 · 네온 밤거리를 넘어 엄마 품으로!</p>
           <div class="btn-row">
-            <button class="primary-btn" id="start-btn">▶ 모험 시작 (${SPEED_TIERS[selSpeed].label} · ${selStage + 1}판)</button>
-            ${this.hiddenUnlocked ? `<button class="primary-btn" id="main-boss-rush-btn" style="background:linear-gradient(180deg,#ff7043,#d84315);color:#fff;">🔥 히든 보스러시</button>` : ''}
+            <button class="primary-btn" id="start-btn">${startLabel}</button>
+            ${canRush ? `<button class="primary-btn" id="main-boss-rush-btn" style="background:linear-gradient(180deg,#ff7043,#d84315);color:#fff;">🔥 히든 보스러시</button>` : ''}
           </div>
-          <div class="btn-row" style="margin-top:8px;">
-            ${[1, 2, 3].map((s) => `<button class="secondary-btn ${selSpeed === s ? 'selected' : ''}" data-spd="${s}">${s}배속${s > this.unlockedSpeed ? ' 🔒' : ''}</button>`).join('')}
-            <button class="secondary-btn ${showTestMenu ? 'selected' : ''}" id="toggle-test">🔧 판·엔딩 테스트</button>
-          </div>
-          ${showTestMenu ? `
+          ${(speedList.length > 1 || canGallery) ? `
+            <div class="btn-row" style="margin-top:8px;">
+              ${speedList.length > 1 ? speedList.map((s) => `<button class="secondary-btn ${selSpeed === s ? 'selected' : ''}" data-spd="${s}">${s}배속</button>`).join('') : ''}
+              ${canGallery ? `<button class="secondary-btn ${showGallery ? 'selected' : ''}" id="toggle-gallery">${this.devUnlocked && !this.allCleared ? '🔧 제작자 메뉴' : '👑 스테이지·엔딩 다시보기'}</button>` : ''}
+            </div>
+          ` : ''}
+          ${(canGallery && showGallery) ? `
             <div class="test-drawer">
               <div class="btn-row">
                 ${STAGE_META.map((m) => `<button class="secondary-btn ${selStage === m.id ? 'selected' : ''}" data-stg="${m.id}">${m.num}판 ${m.weather}</button>`).join('')}
               </div>
               <div class="btn-row">
-                <button class="secondary-btn" id="boss-rush-btn">🔥 히든(3배속 보스러시)</button>
                 <button class="secondary-btn" data-end="1">엔딩1</button>
                 <button class="secondary-btn" data-end="2">엔딩2</button>
                 <button class="secondary-btn" data-end="3">엔딩3</button>
@@ -3969,13 +3984,30 @@ class SeoulCatGame {
         </div>
       `;
 
+      this.overlayEl.querySelector('#title-heading').addEventListener('click', () => {
+        const now = Date.now();
+        if (now - lastTapTs > 2000) titleTaps = 0;
+        lastTapTs = now;
+        titleTaps++;
+        if (titleTaps >= 5) {
+          titleTaps = 0;
+          this.devUnlocked = !this.devUnlocked;
+          showGallery = this.devUnlocked;
+          this.sound.bellCollect();
+          render();
+        }
+      });
       this.overlayEl.querySelector('#start-btn').addEventListener('click', () => {
-        this.startRun(selStage, selSpeed, selStage > 0);
+        const stg = canGallery ? selStage : 0;
+        this.startRun(stg, selSpeed, stg > 0);
       });
-      this.overlayEl.querySelector('#toggle-test').addEventListener('click', () => {
-        showTestMenu = !showTestMenu;
-        render();
-      });
+      const galBtn = this.overlayEl.querySelector('#toggle-gallery');
+      if (galBtn) {
+        galBtn.addEventListener('click', () => {
+          showGallery = !showGallery;
+          render();
+        });
+      }
       this.overlayEl.querySelectorAll('[data-spd]').forEach((b) => {
         b.addEventListener('click', () => { selSpeed = Number(b.dataset.spd); render(); });
       });
@@ -3987,8 +4019,6 @@ class SeoulCatGame {
       });
       const mainBrBtn = this.overlayEl.querySelector('#main-boss-rush-btn');
       if (mainBrBtn) mainBrBtn.addEventListener('click', () => { this.score = 0; this.startBossRush(); });
-      const brBtn = this.overlayEl.querySelector('#boss-rush-btn');
-      if (brBtn) brBtn.addEventListener('click', () => { this.score = 0; this.startBossRush(); });
     };
     render();
   }
@@ -4037,17 +4067,23 @@ class SeoulCatGame {
     });
   }
 
-  _showEndingOverlay(tier) {
+  _showEndingOverlay(tier, isPreview = false) {
     this.overlayEl.classList.add('interactive');
     this._syncTouchVisibility();
-    this._saveBestScore();
-    if (tier < 3 && this.unlockedSpeed < tier + 1) {
-      this.unlockedSpeed = tier + 1;
-      localStorage.setItem('rocky_unlocked_speed', String(this.unlockedSpeed));
-    }
-    if (tier === 3) {
-      this.hiddenUnlocked = true;
-      localStorage.setItem('rocky_hidden_unlocked', '1');
+    if (!isPreview) {
+      this._saveBestScore();
+      if (tier < 3 && this.unlockedSpeed < tier + 1) {
+        this.unlockedSpeed = tier + 1;
+        localStorage.setItem('rocky_unlocked_speed', String(this.unlockedSpeed));
+      }
+      if (tier === 3) {
+        this.hiddenUnlocked = true;
+        localStorage.setItem('rocky_hidden_unlocked', '1');
+      }
+      if (tier === 4) {
+        this.allCleared = true;
+        localStorage.setItem('rocky_all_cleared', '1');
+      }
     }
 
     const texts = {
@@ -4065,7 +4101,7 @@ class SeoulCatGame {
       },
       4: {
         title: '👑 히든 올클리어 · 서울 골목의 전설!',
-        desc: '고등어냥·턱시도냥·백구 진돗개까지 모두 화해해 온 가족과 함께하는 따뜻한 서울 밤!'
+        desc: '고등어냥·턱시도냥·백구 진돗개까지 모두 화해한 따뜻한 서울 밤! ✨ 타이틀에 스테이지·엔딩 다시보기 해금!'
       }
     }[tier];
 
