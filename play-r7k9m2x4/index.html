@@ -961,12 +961,29 @@ class SoundEngine {
     });
   }
 
-  // 딸피 필살기: 소닉 스타일 "치즈 스핀!" 회전 돌진 효과음
+  // 필살기 발동: 묵직한 터보 스핀 대시 ("슈우웅—!")
   cheeseSpin() {
-    this._playTone(240, 0.11, 'sawtooth', 0.09, 0, 580);
-    this._playTone(460, 0.14, 'square', 0.08, 0.06, 980);
-    this._playTone(760, 0.22, 'sawtooth', 0.07, 0.14, 1320);
-    this._playNoise(0.24, 0.06, 1200, 4800, 0.05);
+    this._playTone(130, 0.12, 'triangle', 0.18, 0, 58);
+    this._playTone(220, 0.14, 'sawtooth', 0.12, 0, 660);
+    this._playTone(460, 0.16, 'square', 0.09, 0.05, 1120);
+    this._playNoise(0.28, 0.11, 900, 4600, 0.02);
+  }
+
+  // 필살기 일반 적 타격: 묵직한 펀치 ("퍽!! 쾅!")
+  spinHitEnemy() {
+    this._playTone(185, 0.13, 'triangle', 0.22, 0, 48);
+    this._playTone(390, 0.09, 'sawtooth', 0.14, 0, 120);
+    this._playNoise(0.11, 0.15, 650, 3800, 0);
+    this._playTone(920, 0.08, 'square', 0.07, 0.02, 1320);
+  }
+
+  // 필살기 보스 날려버리기: 초강력 피니시 임팩트 ("콰아앙!! 뻥!!")
+  spinHitBoss() {
+    this._playTone(140, 0.26, 'triangle', 0.28, 0, 34);
+    this._playTone(280, 0.18, 'sawtooth', 0.18, 0, 68);
+    this._playNoise(0.22, 0.20, 320, 3200, 0);
+    this._playTone(540, 0.11, 'square', 0.13, 0.03, 180);
+    this._playTone(1046, 0.14, 'square', 0.09, 0.06, 1568);
   }
 }
 
@@ -5092,8 +5109,9 @@ class SeoulCatGame {
         e.hurtTimer = 0.28;
         e.vx = p.facing * 235;
         if (!e.flying) e.vy = -205;
-        this.sound.clawHit(3);
-        this._shake(2.6, 0.08);
+        this.sound.spinHitEnemy();
+        this.hitstop = 0.032;
+        this._shake(3.2, 0.10);
         this._spawnSparks(e.x + e.w / 2, e.y + e.h / 2, '#ffea00', 14);
         this._addPopup(e.x + e.w / 2, e.y - 8, '🌀 스핀!!', '#ffea00');
         if (e.hp <= 0) {
@@ -5120,10 +5138,9 @@ class SeoulCatGame {
       p.spinHitBoss = true;
       b.hp = Math.max(0, b.hp - 2.5);
       b.hurtTimer = 0.48;
-      this.sound.clawHit(3);
-      this.sound.bossSlam();
-      this.hitstop = 0.055;
-      this._shake(4.4, 0.17);
+      this.sound.spinHitBoss();
+      this.hitstop = 0.075;
+      this._shake(5.2, 0.20);
       this._spawnSparks(b.x + b.w / 2, b.y + b.h / 2, '#ffea00', 26);
       this._addPopup(b.x + b.w / 2, b.y - 16, '💥 치즈 스핀 날리기!!', '#ffea00');
       if (b.hp <= 0) {
