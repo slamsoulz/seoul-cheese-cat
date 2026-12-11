@@ -3554,7 +3554,8 @@ class SeoulCatGame {
       airHoverTimer: 0,
       hitTargetsThisSwing: new Set(),
       eatTimer: 0,
-      hurtTimer: 0
+      hurtTimer: 0,
+      bossHitsTaken: 0
     };
   }
 
@@ -4364,11 +4365,11 @@ class SeoulCatGame {
       }
     }
 
-    // Coyote time + variable jump (B)
+    // Coyote time + variable jump (B) — blocked while knocked back!
     if (p.onGround) p.coyote = 0.10;
     else p.coyote = Math.max(0, p.coyote - dt);
 
-    if (this.jumpBuffer > 0 && p.coyote > 0) {
+    if (p.hurtTimer <= 0 && this.jumpBuffer > 0 && p.coyote > 0) {
       p.vy = -334;
       p.onGround = false;
       p.coyote = 0;
@@ -4378,12 +4379,14 @@ class SeoulCatGame {
     }
 
     // Variable jump height cut when releasing B early
-    if (!this.input.jumpHeld && p.vy < -120) {
+    if (p.hurtTimer <= 0 && !this.input.jumpHeld && p.vy < -120) {
       p.vy *= 0.86;
     }
 
-    // Action Button (A): Tap OR hold for smooth auto-combo paw slashes & eating!
-    if (this.attackQueued || (this.input.attackHeld && p.attackCooldown <= 0)) {
+    // Action Button (A): Tap OR hold for smooth auto-combo paw slashes (disabled during knockback tumble!)
+    if (p.hurtTimer > 0) {
+      this.attackQueued = false;
+    } else if (this.attackQueued || (this.input.attackHeld && p.attackCooldown <= 0)) {
       this.attackQueued = false;
       this._handleAButton();
     }
@@ -4439,6 +4442,7 @@ class SeoulCatGame {
     // Trigger Boss Arena when Rocky walks past arenaX + 24!
     if (!s.boss.active && !s.boss.defeated && p.x >= s.arenaX + 24) {
       s.boss.active = true;
+      p.bossHitsTaken = 0;
       this.bannerText = `WARNING! ${s.boss.name}`;
       this.bannerSub = `체력 ${s.boss.maxHp}칸 · 냥펀치로 물리치자!`;
       this.bannerTimer = 2.0;
@@ -4636,14 +4640,15 @@ class SeoulCatGame {
       this._spawnSparks(b.x + b.w / 2, b.y + b.h / 2, is3 ? '#ff9100' : '#80f5ff', is3 ? 14 : 10);
       this._addPopup(b.x + b.w / 2, b.y - 8, is3 ? '채애앵!!' : (is2 ? '채앵!' : '챙!'), is3 ? '#ff9100' : '#ffea00');
 
-      // Anti face-tank counter-blowback: after 4 quick hits (3 in rage), boss blasts Rocky far back!
+      // Anti face-tank counter-blowback: after 1 full 3-hit combo (2 in rage), boss blasts Rocky far across arena!
       b.comboHitsTaken = (b.comboHitsTaken || 0) + 1;
-      b.comboResetTimer = 1.9;
-      const pushThreshold = b.rage ? 3 : 4;
+      b.comboResetTimer = 2.0;
+      const pushThreshold = b.rage ? 2 : 3;
 
       if (b.hp <= 0) {
         b.defeated = true;
         b.defeatTimer = 0;
+        p.bossHitsTaken = 0;
         b.vx = (p.facing || 1) * 95;
         b.vy = -190;
         this.shakeTimer = 0;
@@ -4667,37 +4672,71 @@ class SeoulCatGame {
         }
         this.bannerTimer = 2.6;
       } else if (b.comboHitsTaken >= pushThreshold) {
-        // Boss shakes Rocky off far backward (no HP damage, pure tactical knockback!)
+        // Boss blasts Rocky far across the arena (no HP damage, pure anti-face-tank spacing!)
         b.comboHitsTaken = 0;
-        const awayDir = p.x < b.x + b.w / 2 ? -1 : 1;
-        p.vx = awayDir * 300;
-        p.vy = -215;
+        const rawDir = p.x + p.w / 2 < b.x + b.w / 2 ? -1 : 1;
+        const { dir: launchDir, vault } = this._getBossLaunchDir(rawDir);
+        p.vx = launchDir * 380;
+        p.vy = vault ? -295 : -250;
         p.onGround = false;
-        p.hurtTimer = 0.34; // brief air tumble so Rocky flies cleanly back!
+        p.attackTimer = 0;
+        this.attackQueued = false;
+        p.hurtTimer = 0.50;
+        if (vault) p.invuln = Math.max(p.invuln, 0.45);
         this.sound.bossSlam();
-        this._shake(2.8, 0.11);
-        this._spawnSparks(b.x + b.w / 2, b.y + b.h / 2, '#ffffff', 16);
-        this._addPopup(b.x + b.w / 2, b.y - 16, '💨 밀쳐내기!!', '#ffab91');
+        this._shake(3.0, 0.12);
+        this._spawnSparks(b.x + b.w / 2, b.y + b.h / 2, '#ffffff', 18);
+        this._addPopup(b.x + b.w / 2, b.y - 16, '💨 멀리 밀쳐내기!!', '#ffab91');
       }
     }
   }
 
-  _damagePlayer(knockDir = -1, strongKnock = false) {
+  _getBossLaunchDir(preferredDir) {
+    const p = this.player;
+    const s = this.stage;
+    const minX = s.arenaX + 12;
+    const maxX = s.levelEnd - p.w - 12;
+    if (preferredDir < 0 && p.x - minX < 95) return { dir: 1, vault: true };
+    if (preferredDir > 0 && maxX - p.x < 95) return { dir: -1, vault: true };
+    return { dir: preferredDir || -1, vault: false };
+  }
+
+  _damagePlayer(knockDir = -1, strongKnock = false, fromBoss = false) {
     const p = this.player;
     if (p.invuln > 0 || this.mode !== 'playing') return;
 
     p.hp--;
-    p.invuln = 1.4;
-    p.hurtTimer = strongKnock ? 0.38 : 0.26;
-    p.vx = knockDir * (strongKnock ? 265 : 155);
-    p.vy = strongKnock ? -225 : -180;
-    p.onGround = false;
-    this.combo = 0;
-    this.comboTimer = 0;
-    this.sound.meowHurt(); // 애처로운 "야옹~!"
-    this._shake(3.0, 0.15);
-    this._addPopup(p.x + 10, p.y - 12, '야옹~!', '#ff8a80');
-    this._spawnSparks(p.x + 11, p.y + 8, '#ff8a80', 8);
+    p.attackTimer = 0;
+    this.attackQueued = false;
+
+    if (fromBoss) {
+      p.bossHitsTaken = (p.bossHitsTaken || 0) + 1;
+      const farLaunch = p.bossHitsTaken >= 2;
+      const { dir: launchDir, vault } = this._getBossLaunchDir(knockDir);
+      p.invuln = farLaunch ? 1.15 : 1.25;
+      p.hurtTimer = farLaunch ? 0.58 : 0.38;
+      p.vx = launchDir * (farLaunch ? 415 : 285);
+      p.vy = farLaunch ? (vault ? -300 : -275) : (vault ? -265 : -225);
+      p.onGround = false;
+      this.combo = 0;
+      this.comboTimer = 0;
+      this.sound.meowHurt();
+      this._shake(farLaunch ? 3.8 : 3.0, 0.16);
+      this._addPopup(p.x + 10, p.y - 12, farLaunch ? '💥 멀리 튕겨남!!' : '야옹~!', farLaunch ? '#ffab40' : '#ff8a80');
+      this._spawnSparks(p.x + 11, p.y + 8, farLaunch ? '#ffab40' : '#ff8a80', farLaunch ? 16 : 9);
+    } else {
+      p.invuln = 1.4;
+      p.hurtTimer = strongKnock ? 0.38 : 0.26;
+      p.vx = knockDir * (strongKnock ? 265 : 155);
+      p.vy = strongKnock ? -225 : -180;
+      p.onGround = false;
+      this.combo = 0;
+      this.comboTimer = 0;
+      this.sound.meowHurt(); // 애처로운 "야옹~!"
+      this._shake(3.0, 0.15);
+      this._addPopup(p.x + 10, p.y - 12, '야옹~!', '#ff8a80');
+      this._spawnSparks(p.x + 11, p.y + 8, '#ff8a80', 8);
+    }
 
     if (p.hp <= 0) {
       p.hp = 0;
@@ -5304,7 +5343,7 @@ class SeoulCatGame {
       const insetX = b.state === 'idle' || b.state === 'windup' ? 12 : 9;
       const hitBox = { x: b.x + insetX, y: b.y + 12, w: Math.max(10, b.w - insetX * 2), h: b.h - 12 };
       if (this._aabb(p, hitBox)) {
-        this._damagePlayer(p.x < b.x + b.w / 2 ? -1 : 1, true);
+        this._damagePlayer(p.x + p.w / 2 < b.x + b.w / 2 ? -1 : 1, true, true);
       }
     }
   }
@@ -5316,7 +5355,8 @@ class SeoulCatGame {
       const pr = s.projectiles[i];
       pr.x += pr.vx * dt;
       if (this._aabb(p, pr)) {
-        this._damagePlayer(Math.sign(pr.vx) || -1);
+        const awayDir = s.boss.active ? (p.x + p.w / 2 < s.boss.x + s.boss.w / 2 ? -1 : 1) : (Math.sign(pr.vx) || -1);
+        this._damagePlayer(awayDir, true, s.boss.active);
         s.projectiles.splice(i, 1);
         continue;
       }
