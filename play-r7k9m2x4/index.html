@@ -5840,40 +5840,40 @@ class SeoulCatGame {
       }
     } else if (this.endingTier === 4) {
       // Hidden Boss Rush Grand Reunion Finale: Mackerel Cat + Tuxedo Cat + Rocky's Whole Family + Friendly Jindo!
-      drawShadow(ctx, off + 44, floorY + 2, 392, 0.34);
+      drawShadow(ctx, off + 16, floorY + 2, 448, 0.34);
 
       // Reconciled Boss Cats on the left, warmly watching & celebrating with Rocky's family!
       const mackHop = -Math.abs(Math.sin(t * 3.8 + 0.6)) * 3;
       drawBoss(ctx, {
-        kind: 'mackerel_cat', x: off + 40, y: floorY - 34 + mackHop, w: 36, h: 34,
+        kind: 'mackerel_cat', x: off + 14, y: floorY - 34 + mackHop, w: 36, h: 34,
         facing: 1, state: 'idle', defeated: false, rage: false, hurtTimer: 0, telegraph: 0
       }, this.time);
       drawBoss(ctx, {
-        kind: 'tuxedo_cat', x: off + 96, y: floorY - 37, w: 42, h: 37,
+        kind: 'tuxedo_cat', x: off + 72, y: floorY - 37, w: 42, h: 37,
         facing: 1, state: 'idle', defeated: false, rage: false, hurtTimer: 0, telegraph: 0
       }, this.time + 0.8);
 
-      // Rocky's Whole Family in the warm center! (4 Kittens: 2 Cheese + 1 Calico + 1 Black Parted-Hair White-Body!)
-      drawMomCat(ctx, off + 146, floorY - 21, this.time, true);
-      drawKitten(ctx, off + 182, floorY - 10, this.time, 0, 1);  // 치즈 1
-      drawKitten(ctx, off + 204, floorY - 10, this.time, 2, 1);  // 삼색이
+      // Rocky's Whole Family in the warm center with generous spotlight breathing room around Rocky!
+      drawMomCat(ctx, off + 122, floorY - 21, this.time, true);
+      drawKitten(ctx, off + 166, floorY - 10, this.time, 0, 1);  // 치즈 1
+      drawKitten(ctx, off + 192, floorY - 10, this.time, 2, 1);  // 삼색이
       const hop = -Math.abs(Math.sin(t * 5.5)) * 9;
       drawRocky(ctx, off + 230, floorY - 20 + hop, Math.sin(t * 2) >= 0 ? 1 : -1, hop < -2 ? 'jump' : 'idle', this.time, 1, 0, false, true);
-      drawKitten(ctx, off + 262, floorY - 10, this.time, 1, -1); // 치즈 2
-      drawGirlfriendCat(ctx, off + 286, floorY - 20, this.time, -1);
-      drawKitten(ctx, off + 318, floorY - 10, this.time, 3, -1); // 까망 5:5 가르마머리 + 하양몸통
+      drawKitten(ctx, off + 278, floorY - 10, this.time, 1, -1); // 치즈 2
+      drawGirlfriendCat(ctx, off + 308, floorY - 20, this.time, -1);
+      drawKitten(ctx, off + 340, floorY - 10, this.time, 3, -1); // 까망 5:5 가르마머리 + 하양몸통
 
       // Friendly White Jindo Guardian on the right, happily bouncing along!
       const jindoHop = -Math.abs(Math.sin(t * 4.2)) * 4;
       drawBoss(ctx, {
-        kind: 'jindo', x: off + 362, y: floorY - 42 + jindoHop, w: 48, h: 42,
+        kind: 'jindo', x: off + 386, y: floorY - 42 + jindoHop, w: 48, h: 42,
         facing: -1, state: 'idle', defeated: false, rage: false, hurtTimer: 0, telegraph: 0
       }, this.time + 1.4);
 
       // Warm cozy floating hearts & friendly greetings across everyone!
       for (let i = 0; i < 8; i++) {
         const hy = floorY - 68 - ((t * 18 + i * 13) % 54);
-        const hx = off + 72 + i * 44 + Math.sin(t * 2.6 + i) * 9;
+        const hx = off + 64 + i * 48 + Math.sin(t * 2.6 + i) * 9;
         drawHeart(ctx, hx, hy, true);
       }
 
@@ -5891,8 +5891,8 @@ class SeoulCatGame {
         ctx.fillStyle = color;
         ctx.fillText(text, cx, cy);
       };
-      drawBadge('이제 다 친구냥♪', off + 90, floorY - 78 + bobTxt, '#ffe082');
-      drawBadge('멍! 골목 다 같이 행복해! 💛', off + 386, floorY - 82 - bobTxt, '#fff59d');
+      drawBadge('이제 다 친구냥♪', off + 66, floorY - 78 + bobTxt, '#ffe082');
+      drawBadge('멍! 골목 다 같이 행복해! 💛', off + 410, floorY - 82 - bobTxt, '#fff59d');
       ctx.restore();
     } else {
       // 3배속 엔딩: 치즈 아기냥 2마리 (1마리 여친냥 옆 대기 + 1마리 도망갔다 록키가 입에 물고 복귀!)
