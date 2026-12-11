@@ -70,11 +70,11 @@ canvas#game {
   display: none;
 }
 
-/* Ergonomic Natural Thumb-Arc Placement (well inward from wide phone bezels!) */
+/* Ergonomic Thumb-Arc Placement — sits cleanly in the lower road lane BELOW Rocky's path! */
 .pad-left {
   position: absolute;
   left: clamp(54px, 8.5vw, 110px);
-  bottom: clamp(26px, 9.5dvh, 46px);
+  bottom: clamp(18px, 6.5dvh, 38px);
   display: flex;
   gap: 14px;
   padding: 10px 12px;
@@ -85,7 +85,7 @@ canvas#game {
 .pad-right {
   position: absolute;
   right: clamp(54px, 8.5vw, 110px);
-  bottom: clamp(24px, 9dvh, 44px);
+  bottom: clamp(16px, 6dvh, 36px);
   display: flex;
   gap: 16px;
   padding: 10px 12px;
@@ -94,14 +94,14 @@ canvas#game {
 }
 
 .ctrl-btn {
-  width: clamp(46px, 14.2dvh, 60px);
-  height: clamp(46px, 14.2dvh, 60px);
+  width: clamp(46px, 14dvh, 60px);
+  height: clamp(46px, 14dvh, 60px);
   border-radius: 50%;
-  border: 2px solid rgba(255, 255, 255, 0.48);
-  background: rgba(20, 26, 40, 0.36);
-  backdrop-filter: blur(3px);
-  -webkit-backdrop-filter: blur(3px);
-  color: rgba(255, 255, 255, 0.92);
+  border: 1.5px solid rgba(255, 255, 255, 0.30);
+  background: rgba(16, 22, 34, 0.22);
+  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(2px);
+  color: rgba(255, 255, 255, 0.78);
   font-weight: 800;
   font-size: clamp(15px, 4dvh, 20px);
   display: flex;
@@ -109,33 +109,34 @@ canvas#game {
   align-items: center;
   justify-content: center;
   line-height: 1.02;
-  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.28), inset 0 1px 3px rgba(255, 255, 255, 0.18);
-  transition: transform 0.05s ease, background 0.05s ease;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
+  transition: transform 0.05s ease, background 0.05s ease, opacity 0.05s ease;
   cursor: pointer;
 }
 
 .ctrl-btn .sub {
   font-size: clamp(8px, 2.1dvh, 10px);
   font-weight: 700;
-  opacity: 0.88;
+  opacity: 0.78;
   margin-top: 1px;
 }
 
 .ctrl-btn.btn-a {
-  background: rgba(242, 140, 40, 0.48);
-  border-color: rgba(255, 224, 150, 0.75);
+  background: rgba(242, 140, 40, 0.28);
+  border-color: rgba(255, 224, 150, 0.48);
 }
 
 .ctrl-btn.btn-b {
-  background: rgba(65, 165, 245, 0.48);
-  border-color: rgba(185, 232, 255, 0.75);
-  margin-bottom: clamp(14px, 4.5dvh, 24px);
+  background: rgba(65, 165, 245, 0.28);
+  border-color: rgba(185, 232, 255, 0.48);
+  margin-bottom: clamp(12px, 3.8dvh, 20px);
 }
 
 .ctrl-btn.active {
-  transform: scale(0.91);
-  filter: brightness(1.25);
-  background: rgba(255, 255, 255, 0.45);
+  transform: scale(0.92);
+  color: #fff;
+  background: rgba(255, 255, 255, 0.48);
+  border-color: rgba(255, 255, 255, 0.85);
 }
 
 /* Top-Right Sound & Help HUD buttons */
@@ -2254,7 +2255,7 @@ function px(ctx, x, y, w, h, color) {
   ctx.fillRect(Math.floor(x), Math.floor(y), Math.floor(w), Math.floor(h));
 }
 
-function drawBackground(ctx, stageIdx, camX, t, W, H, groundY) {
+function drawBackground(ctx, stageIdx, camX, t, W, H, groundY, viewH = H) {
   const keys = ['bg_stage1', 'bg_stage2', 'bg_stage3', 'bg_stage4'];
   const img = ASSETS[keys[stageIdx] || 'bg_stage1'];
 
@@ -2279,6 +2280,29 @@ function drawBackground(ctx, stageIdx, camX, t, W, H, groundY) {
         ctx.drawImage(img, drawX, 0, tileW, H);
       }
       ctx.restore();
+    }
+
+    // Seamless foreground road extension below H (for unobstructed mobile touch controls!)
+    if (viewH > H) {
+      const extH = viewH - H;
+      const roadPalettes = [
+        { top: '#5a5f68', bot: '#3d414a', line: 'rgba(235, 215, 130, 0.35)' }, // Stage 1 sunny alley
+        { top: '#272f3d', bot: '#191f2a', line: 'rgba(255, 175, 75, 0.22)' },  // Stage 2 wet market
+        { top: '#544445', bot: '#382c2e', line: 'rgba(255, 224, 160, 0.25)' }, // Stage 3 Han River path
+        { top: '#1c2233', bot: '#111522', line: 'rgba(0, 229, 255, 0.22)' }    // Stage 4 neon night
+      ];
+      const pal = roadPalettes[stageIdx] || roadPalettes[0];
+      const rg = ctx.createLinearGradient(0, H - 2, 0, viewH);
+      rg.addColorStop(0, pal.top);
+      rg.addColorStop(1, pal.bot);
+      ctx.fillStyle = rg;
+      ctx.fillRect(0, H - 1, W, extH + 2);
+      // Subtle scrolling foreground asphalt dashes
+      ctx.fillStyle = pal.line;
+      for (let i = 0; i < Math.ceil(W / 64) + 2; i++) {
+        const dx = ((i * 64 - camX * 0.7) % (W + 64) + (W + 64)) % (W + 64) - 32;
+        ctx.fillRect(Math.floor(dx), H + 10, 24, 2);
+      }
     }
 
     // Live atmospheric overlays on top of the gorgeous pixel art!
@@ -2737,6 +2761,7 @@ function drawPlatform(ctx, p, stageIdx) {
 const GROUND_Y = 224;
 const CANVAS_W = 480;
 const CANVAS_H = 270;
+const VIEW_H = 314; // Extended foreground road lane so touch buttons sit BELOW Rocky's road!
 
 const STAGE_META = [
   {
@@ -3405,12 +3430,12 @@ class SeoulCatGame {
     if (!wrap) return;
     const rect = wrap.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
-    // Dynamically adapt logical width to match device aspect ratio (fixed 270 height) -> ZERO squishing!
+    // Dynamically adapt logical width to match device aspect ratio (fixed VIEW_H=314 height) -> ZERO squishing & road lifted cleanly above controls!
     const aspect = Math.max(1.33, Math.min(2.35, rect.width / rect.height));
-    const logicalW = Math.round(CANVAS_H * aspect);
+    const logicalW = Math.round(VIEW_H * aspect);
     this.viewW = logicalW;
     const targetW = logicalW * 2;
-    const targetH = CANVAS_H * 2;
+    const targetH = VIEW_H * 2;
     if (this.canvas.width !== targetW || this.canvas.height !== targetH) {
       this.canvas.width = targetW;
       this.canvas.height = targetH;
@@ -5053,10 +5078,10 @@ class SeoulCatGame {
     const W = this.viewW;
     ctx.setTransform(2, 0, 0, 2, 0, 0);
     ctx.imageSmoothingEnabled = false;
-    ctx.clearRect(0, 0, W, CANVAS_H);
+    ctx.clearRect(0, 0, W, VIEW_H);
 
     if (this.mode === 'title') {
-      drawBackground(ctx, 0, this.time * 24, this.time, W, CANVAS_H, GROUND_Y);
+      drawBackground(ctx, 0, this.time * 24, this.time, W, CANVAS_H, GROUND_Y, VIEW_H);
       drawRocky(ctx, Math.round(W * 0.18), GROUND_Y - 20, 1, 'run', this.time);
       return;
     }
@@ -5073,8 +5098,8 @@ class SeoulCatGame {
     ctx.save();
     ctx.translate(Math.round(sx), Math.round(sy));
 
-    // Parallax Seoul background (true 1:1 ratio, zero stretching!)
-    drawBackground(ctx, this.stageIdx, this.camX, this.time, W, CANVAS_H, GROUND_Y);
+    // Parallax Seoul background (true 1:1 ratio + extended foreground road below!)
+    drawBackground(ctx, this.stageIdx, this.camX, this.time, W, CANVAS_H, GROUND_Y, VIEW_H);
 
     // World space
     ctx.save();
@@ -5220,7 +5245,7 @@ class SeoulCatGame {
     // Dim backdrop briefly when losing 1 life so respawn is crystal clear!
     if (this.mode === 'life_lost') {
       ctx.fillStyle = 'rgba(10, 12, 20, 0.42)';
-      ctx.fillRect(0, 30, W, CANVAS_H - 30);
+      ctx.fillRect(0, 30, W, VIEW_H - 30);
     }
 
     // Stage Banner
@@ -5301,12 +5326,12 @@ class SeoulCatGame {
       ctx.fillText(`${this.combo} COMBO!`, 14, 44);
     }
 
-    // Upgraded Boss HP Bar (bottom center when boss active)
+    // Upgraded Boss HP Bar (neatly tucked in lower center foreground road lane!)
     const b = this.stage.boss;
     if (b.active && !b.defeated) {
-      const bw = 210;
+      const bw = 200;
       const bx = (W - bw) / 2;
-      const by = CANVAS_H - 26;
+      const by = VIEW_H - 24;
       ctx.fillStyle = 'rgba(12, 16, 28, 0.86)';
       ctx.fillRect(bx - 6, by - 14, bw + 12, 26);
       ctx.strokeStyle = b.rage ? '#ff5722' : '#ffcf6e';
@@ -5332,14 +5357,14 @@ class SeoulCatGame {
     const t = this.endingTimer;
     const W = this.viewW;
     const midX = W / 2;
-    drawBackground(ctx, 3, 0, this.time, W, CANVAS_H, GROUND_Y);
+    drawBackground(ctx, 3, 0, this.time, W, CANVAS_H, GROUND_Y, VIEW_H);
 
     // Warm golden streetlamp spotlight right in the clear center street
     const glow = ctx.createRadialGradient(midX, 175, 14, midX, 210, 125);
     glow.addColorStop(0, 'rgba(255, 224, 130, 0.45)');
     glow.addColorStop(1, 'rgba(255, 224, 130, 0)');
     ctx.fillStyle = glow;
-    ctx.fillRect(midX - 130, 95, 260, CANVAS_H - 95);
+    ctx.fillRect(midX - 130, 95, 260, VIEW_H - 95);
 
     const floorY = GROUND_Y + 6;
     const off = midX - 240;
