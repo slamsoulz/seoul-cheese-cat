@@ -890,6 +890,14 @@ class SoundEngine {
       this._playTone(f, idx === 4 ? 0.45 : 0.14, 'triangle', 0.09, idx * 0.14);
     });
   }
+
+  // 목숨 1개 차감 (현재 판 재도전 안내)
+  lifeLost() {
+    this.meowHurt();
+    [392, 349, 294].forEach((f, idx) => {
+      this._playTone(f, 0.14, 'triangle', 0.09, 0.16 + idx * 0.12);
+    });
+  }
 }
 
 
@@ -3860,6 +3868,16 @@ class SeoulCatGame {
       return;
     }
 
+    if (this.mode === 'life_lost') {
+      this.bannerTimer -= dt;
+      this._updateParticles(dt);
+      if (this.bannerTimer <= 0) {
+        this._respawnCurrentStage();
+        this.mode = 'playing';
+      }
+      return;
+    }
+
     if (this.mode === 'stage_clear') {
       this.shakeTimer = 0;
       this.shakeMag = 0;
@@ -4357,9 +4375,16 @@ class SeoulCatGame {
     this._spawnSparks(p.x + 11, p.y + 8, '#ff8a80', 8);
 
     if (p.hp <= 0) {
+      p.hp = 0;
       this.lives--;
       if (this.lives > 0) {
-        this._respawnCurrentStage();
+        this.mode = 'life_lost';
+        this.shakeTimer = 0;
+        this.shakeMag = 0;
+        this.sound.lifeLost();
+        this.bannerText = `😿 쓰러졌어요! (목숨 -1)`;
+        this.bannerSub = `남은 목숨 🐱 ×${this.lives} · 잠시 후 현재 판에서 이어집니다`;
+        this.bannerTimer = 1.45;
       } else {
         this.mode = 'gameover';
         this.shakeTimer = 0;
@@ -5042,6 +5067,12 @@ class SeoulCatGame {
       ctx.fillStyle = '#fff';
       ctx.font = '10px sans-serif';
       ctx.fillText('쓰레기통을 털고, 쥐·고양이·진돗개를 넘어 엄마 품으로 돌아가자! (터치로 시작)', W / 2, 126);
+    }
+
+    // Dim backdrop briefly when losing 1 life so respawn is crystal clear!
+    if (this.mode === 'life_lost') {
+      ctx.fillStyle = 'rgba(10, 12, 20, 0.42)';
+      ctx.fillRect(0, 30, W, CANVAS_H - 30);
     }
 
     // Stage Banner
