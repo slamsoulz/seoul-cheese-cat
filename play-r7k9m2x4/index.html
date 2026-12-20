@@ -7285,10 +7285,12 @@ class SeoulCatGame {
   }
 }
 
-// Boot
-window.addEventListener('DOMContentLoaded', () => {
+// Boot (works both before and after DOMContentLoaded in ES module / Vite bundles)
+function bootSeoulCatGame() {
+  if (window.__seoulCatGame) return;
   const canvas = document.getElementById('game');
   const overlay = document.getElementById('overlay');
+  if (!canvas || !overlay) return;
   window.__seoulCatGame = new SeoulCatGame(canvas, overlay);
 
   // Portrait helper dismissal option
@@ -7298,7 +7300,13 @@ window.addEventListener('DOMContentLoaded', () => {
       document.getElementById('rotate-notice').classList.remove('show-portrait');
     });
   }
-});
+}
+
+if (document.readyState === 'loading') {
+  window.addEventListener('DOMContentLoaded', bootSeoulCatGame);
+} else {
+  bootSeoulCatGame();
+}
 
 })();
 </script>
