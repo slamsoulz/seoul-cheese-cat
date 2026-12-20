@@ -1,7 +1,6 @@
 <!DOCTYPE html>
 <html lang="ko">
 <head>
-  <meta name="robots" content="noindex, nofollow" />
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -374,6 +373,85 @@ canvas#game {
   color: #eef2fa;
   line-height: 1.45;
   margin-bottom: 8px;
+}
+
+.ad-btn {
+  padding: clamp(6px, 1.7dvh, 8px) clamp(11px, 2.6vw, 15px);
+  border-radius: 10px;
+  border: 2px solid #fff3b0;
+  background: linear-gradient(180deg, #ffca28, #f57c00);
+  color: #2b1200;
+  font-weight: 900;
+  font-size: clamp(10.5px, 2.5dvh, 13px);
+  cursor: pointer;
+  box-shadow: 0 3px 0 #8a3a00;
+}
+
+.ad-btn:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 #8a3a00;
+}
+
+.ad-btn:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+
+.share-btn {
+  padding: 7px 12px;
+  border-radius: 8px;
+  border: 1.5px solid #80cbc4;
+  background: rgba(0, 150, 136, 0.34);
+  color: #e0f2f1;
+  font-weight: 800;
+  font-size: clamp(10px, 1.9vw, 12px);
+  cursor: pointer;
+}
+
+.rank-btn {
+  padding: 7px 12px;
+  border-radius: 8px;
+  border: 1.5px solid #ffd54f;
+  background: rgba(255, 193, 7, 0.22);
+  color: #ffe082;
+  font-weight: 800;
+  font-size: clamp(10px, 1.9vw, 12px);
+  cursor: pointer;
+}
+
+.buff-note {
+  font-size: clamp(9.5px, 1.8vw, 11px);
+  color: #ffe082;
+  margin-top: 5px;
+  font-weight: 700;
+}
+
+#platform-toast {
+  position: fixed;
+  left: 50%;
+  bottom: max(18px, env(safe-area-inset-bottom));
+  transform: translate(-50%, 16px);
+  z-index: 120;
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: rgba(14, 20, 36, 0.94);
+  border: 1.5px solid #ffcf6e;
+  color: #fff8e1;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  max-width: 90vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5);
+}
+
+#platform-toast.show {
+  opacity: 1;
+  transform: translate(-50%, 0);
 }
 
 </style>
@@ -3777,8 +3855,202 @@ function buildBossRushStage(roundIdx) {
 }
 
 
+// === platform.js ===
+// Platform Adapter for 《치즈냥 서울대모험》
+// Single shared interface for:
+//   1) Apps in Toss (window.__AIT_BRIDGE__ injected by ait-app/src/toss-bridge.ts)
+//   2) Future Native Store via Capacitor (window.__NATIVE_BRIDGE__)
+//   3) Standalone Web / GitHub Pages preview (graceful browser fallback)
+
+function getBridge() {
+  if (typeof window === 'undefined') return null;
+  return window.__AIT_BRIDGE__ || window.__NATIVE_BRIDGE__ || null;
+}
+
+function showToast(msg, durationMs = 2400) {
+  if (typeof document === 'undefined') return;
+  let el = document.getElementById('platform-toast');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'platform-toast';
+    document.body.appendChild(el);
+  }
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(el._hideTimer);
+  el._hideTimer = setTimeout(() => el.classList.remove('show'), durationMs);
+}
+
+const platform = {
+  isToss() {
+    const b = getBridge();
+    return Boolean(b && b.name === 'toss' && b.isTossEnv?.());
+  },
+
+  isNativeWrapped() {
+    const b = getBridge();
+    return Boolean(b && (b.isTossEnv?.() || b.name === 'capacitor'));
+  },
+
+  toast(msg, durationMs = 2400) {
+    showToast(msg, durationMs);
+  },
+
+  haptic(kind = 'light') {
+    const b = getBridge();
+    if (b && typeof b.haptic === 'function') {
+      try {
+        b.haptic(kind);
+        return;
+      } catch (_) {}
+    }
+    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+      try {
+        navigator.vibrate(kind === 'heavy' ? 28 : (kind === 'medium' ? 16 : 9));
+      } catch (_) {}
+    }
+  },
+
+  /**
+   * Show an optional Rewarded Ad.
+   * Returns { rewarded: boolean, simulated?: boolean, reason?: string }
+   */
+  async showRewardedAd(placement, { onPauseAudio, onResumeAudio } = {}) {
+    const b = getBridge();
+    if (b && typeof b.showRewardedAd === 'function') {
+      try {
+        onPauseAudio?.();
+        const res = await b.showRewardedAd(placement);
+        onResumeAudio?.();
+        if (res && typeof res.rewarded === 'boolean') return res;
+        return { rewarded: Boolean(res) };
+      } catch (err) {
+        onResumeAudio?.();
+        console.warn('[Platform Ad]', placement, err);
+        return { rewarded: false, reason: 'error' };
+      }
+    }
+    // Web preview fallback: short non-blocking confirmation so all flows remain testable
+    showToast('📺 테스트 모드: 보상형 광고 시청 완료 처리!', 1600);
+    return { rewarded: true, simulated: true };
+  },
+
+  async submitScore(score) {
+    const clean = Math.max(0, Math.floor(Number(score) || 0));
+    if (clean <= 0) return false;
+    const b = getBridge();
+    if (b && typeof b.submitScore === 'function') {
+      try {
+        return Boolean(await b.submitScore(clean));
+      } catch (err) {
+        console.warn('[Platform Leaderboard Submit]', err);
+        return false;
+      }
+    }
+    return false;
+  },
+
+  async openLeaderboard() {
+    const b = getBridge();
+    if (b && typeof b.openLeaderboard === 'function') {
+      try {
+        const opened = await b.openLeaderboard();
+        if (opened) return true;
+      } catch (err) {
+        console.warn('[Platform Leaderboard Open]', err);
+      }
+    }
+    return false;
+  },
+
+  async shareCard({ title, text, dataUrl, fileName = 'rocky-seoul-card.png' }) {
+    const b = getBridge();
+    if (b && typeof b.shareCard === 'function') {
+      try {
+        const ok = await b.shareCard({ title, text, dataUrl, fileName });
+        if (ok) {
+          showToast('📸 인증 카드 저장 및 공유 준비 완료!', 2400);
+          return true;
+        }
+      } catch (err) {
+        console.warn('[Platform ShareCard]', err);
+      }
+    }
+
+    // Web Share API with PNG file (supported on modern iOS Safari / Android Chrome)
+    if (dataUrl && typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+      try {
+        const resp = await fetch(dataUrl);
+        const blob = await resp.blob();
+        const file = new File([blob], fileName, { type: 'image/png' });
+        if (navigator.canShare && navigator.canShare({ files: [file] })) {
+          await navigator.share({ title, text, files: [file] });
+          return true;
+        }
+      } catch (err) {
+        if (err && err.name === 'AbortError') return false;
+      }
+    }
+
+    // Fallback: direct PNG download + copy caption text
+    if (dataUrl && typeof document !== 'undefined') {
+      try {
+        const a = document.createElement('a');
+        a.href = dataUrl;
+        a.download = fileName;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        if (navigator.clipboard && text) {
+          navigator.clipboard.writeText(text).catch(() => {});
+        }
+        showToast('📸 인증 카드 PNG 저장 완료! (문구도 복사됐어요)', 2600);
+        return true;
+      } catch (err) {
+        console.warn('[Web Download Card]', err);
+      }
+    }
+    showToast('공유 기능을 사용할 수 없는 환경이에요.', 2000);
+    return false;
+  },
+
+  async hydrateStorage(keys) {
+    const b = getBridge();
+    if (!b || typeof b.getItem !== 'function') return {};
+    const out = {};
+    for (const k of keys) {
+      try {
+        const v = await b.getItem(k);
+        if (v !== null && v !== undefined && v !== '') {
+          out[k] = String(v);
+        }
+      } catch (_) {}
+    }
+    return out;
+  },
+
+  saveItem(key, value) {
+    const str = String(value);
+    try {
+      localStorage.setItem(key, str);
+    } catch (_) {}
+    const b = getBridge();
+    if (b && typeof b.setItem === 'function') {
+      b.setItem(key, str).catch?.(() => {});
+    }
+  },
+
+  setBackHandler(fn) {
+    if (typeof window !== 'undefined') {
+      window.__AIT_ON_BACK__ = fn;
+    }
+  },
+};
+
+
 // === game.js ===
 // 《치즈냥 서울대모험》 Main Game Engine (60fps Pixel Action)
+
 
 
 
@@ -3822,7 +4094,12 @@ class SeoulCatGame {
     this.bossRushRound = 0;
     this.hiddenUnlocked = localStorage.getItem('rocky_hidden_unlocked') === '1';
     this.allCleared = localStorage.getItem('rocky_all_cleared') === '1';
+    this.hintSeen = localStorage.getItem('rocky_hint_seen') === '1';
     this.devUnlocked = false;
+    this.cheesePowerBuff = false;
+    this.scoreDoubledThisRun = false;
+    this.lastClearRank = 'B';
+    this.firstHintTimer = 0;
 
     // Combo, Fever & Collectibles
     this.combo = 0;
@@ -3865,10 +4142,79 @@ class SeoulCatGame {
     this._bindKeyboard();
     this._bindTouchControls();
     this._bindGlobalAudioUnlock();
+    this._bindPlatformLifecycle();
+    this._hydratePlatformProgress();
     this._showTitleOverlay();
     this.sound.playBGM('title');
 
     requestAnimationFrame((ts) => this._loop(ts));
+  }
+
+  _bindPlatformLifecycle() {
+    // Pause BGM cleanly when Toss/browser app goes to background
+    this._mutedBeforeHide = null;
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) {
+        this._mutedBeforeHide = this.sound.muted;
+        this.sound.setMuted(true);
+      } else if (this._mutedBeforeHide !== null) {
+        this.sound.setMuted(this._mutedBeforeHide);
+        this._mutedBeforeHide = null;
+      }
+    });
+
+    // Android / Toss physical back button handling
+    platform.setBackHandler(() => {
+      if (this.mode !== 'title') {
+        this.isBossRush = false;
+        this.mode = 'title';
+        this.sound.playBGM('title');
+        this._showTitleOverlay();
+        return true;
+      }
+      return false; // Let Toss close mini-app cleanly on Title screen
+    });
+  }
+
+  async _hydratePlatformProgress() {
+    const keys = [
+      'rocky_best_score',
+      'rocky_unlocked_speed',
+      'rocky_hidden_unlocked',
+      'rocky_all_cleared',
+      'rocky_hint_seen',
+    ];
+    const data = await platform.hydrateStorage(keys);
+    let changed = false;
+    const bs = Number(data.rocky_best_score || 0);
+    if (bs > this.bestScore) {
+      this.bestScore = bs;
+      localStorage.setItem('rocky_best_score', String(bs));
+      changed = true;
+    }
+    const us = Number(data.rocky_unlocked_speed || 1);
+    if (us > this.unlockedSpeed) {
+      this.unlockedSpeed = us;
+      localStorage.setItem('rocky_unlocked_speed', String(us));
+      changed = true;
+    }
+    if (data.rocky_hidden_unlocked === '1' && !this.hiddenUnlocked) {
+      this.hiddenUnlocked = true;
+      localStorage.setItem('rocky_hidden_unlocked', '1');
+      changed = true;
+    }
+    if (data.rocky_all_cleared === '1' && !this.allCleared) {
+      this.allCleared = true;
+      localStorage.setItem('rocky_all_cleared', '1');
+      changed = true;
+    }
+    if (data.rocky_hint_seen === '1') {
+      this.hintSeen = true;
+      localStorage.setItem('rocky_hint_seen', '1');
+    }
+    if (changed && this.mode === 'title') {
+      this._showTitleOverlay();
+    }
   }
 
   _bindGlobalAudioUnlock() {
@@ -3931,7 +4277,7 @@ class SeoulCatGame {
     };
   }
 
-  startRun(startStage = 0, speedTier = 1, skipIntro = false) {
+  startRun(startStage = 0, speedTier = 1, skipIntro = false, withCheeseBuff = false) {
     this.sound.unlock();
     this.isBossRush = false;
     this.bossRushRound = 0;
@@ -3942,6 +4288,9 @@ class SeoulCatGame {
     this.lives = MAX_LIVES;
     this.adReviveUsed = false;
     this.catMomSeenInRun = false;
+    this.cheesePowerBuff = Boolean(withCheeseBuff);
+    this.scoreDoubledThisRun = false;
+    this.lastClearRank = 'B';
     this._clearOverlay();
 
     if (!skipIntro && startStage === 0) {
@@ -3953,10 +4302,15 @@ class SeoulCatGame {
       this._loadStage(startStage);
       this.mode = 'playing';
     }
+    if (!this.hintSeen && startStage === 0) {
+      this.hintSeen = true;
+      this.firstHintTimer = 4.6;
+      platform.saveItem('rocky_hint_seen', '1');
+    }
     this._syncTouchVisibility();
   }
 
-  startBossRush() {
+  startBossRush(withCheeseBuff = false) {
     this.sound.unlock();
     this.isBossRush = true;
     this.bossRushRound = 0;
@@ -3964,6 +4318,9 @@ class SeoulCatGame {
     this.sound.setSpeedMultiplier(SPEED_TIERS[3].mult);
     this.lives = MAX_LIVES;
     this.adReviveUsed = false;
+    this.cheesePowerBuff = Boolean(withCheeseBuff);
+    this.scoreDoubledThisRun = false;
+    this.lastClearRank = 'S';
     this._clearOverlay();
     this._loadBossRushRound(0);
     this.mode = 'playing';
@@ -3983,11 +4340,13 @@ class SeoulCatGame {
     this.hitstop = 0;
     this.combo = 0;
     this.comboTimer = 0;
-    this.feverTimer = 0;
+    this.feverTimer = this.cheesePowerBuff ? 7.5 : 0;
     this.particles = [];
     this.popups = [];
     this.bannerText = `🔥 히든 보스러시 ${roundIdx + 1}/4`;
-    this.bannerSub = `3배속 · ${this.stage.boss.name} (${this.stage.boss.maxHp}HP) 격파하라!`;
+    this.bannerSub = this.cheesePowerBuff
+      ? `⚡ 치즈파워 ON (스핀 7초) · ${this.stage.boss.name} 격파하라!`
+      : `3배속 · ${this.stage.boss.name} (${this.stage.boss.maxHp}HP) 격파하라!`;
     this.bannerTimer = 2.1;
     this.sound.playBGM('boss');
     if (this.stage.boss.kind === 'tuxedo_cat') this.sound.catHiss();
@@ -4020,13 +4379,15 @@ class SeoulCatGame {
     this.hitstop = 0;
     this.combo = 0;
     this.comboTimer = 0;
-    this.feverTimer = 0;
+    this.feverTimer = this.cheesePowerBuff ? 7.5 : 0;
     this.bellsCollected = 0;
     this.goArrowTimer = 0;
     this.particles = [];
     this.popups = [];
     this.bannerText = this.stage.meta.title;
-    this.bannerSub = `${this.stage.meta.weather} · ${SPEED_TIERS[this.speedTier].label}`;
+    this.bannerSub = this.cheesePowerBuff
+      ? `⚡ 치즈파워 ON (스핀 7초 · 황금피버!) · ${SPEED_TIERS[this.speedTier].label}`
+      : `${this.stage.meta.weather} · ${SPEED_TIERS[this.speedTier].label}`;
     this.bannerTimer = 2.4;
     this.sound.playBGM(this.stage.meta.bgm);
   }
@@ -4205,7 +4566,9 @@ class SeoulCatGame {
     }
 
     const fsBtn = document.getElementById('btn-fs');
-    if (fsBtn) {
+    if (fsBtn && platform.isNativeWrapped()) {
+      fsBtn.style.display = 'none';
+    } else if (fsBtn) {
       const updateFsLabel = () => {
         const isFs = !!(document.fullscreenElement || document.webkitFullscreenElement);
         fsBtn.textContent = isFs ? '✕ 축소' : '⛶ 전체';
@@ -4328,14 +4691,15 @@ class SeoulCatGame {
           <p class="subtitle">맑은 낮 · 비 오는 시장 · 한강 노을 · 네온 밤거리를 넘어 엄마 품으로!</p>
           <div class="btn-row">
             <button class="primary-btn" id="start-btn">${startLabel}</button>
+            <button class="ad-btn" id="ad-buff-btn">⚡ 광고 보고 치즈파워 시작</button>
             ${canRush ? `<button class="primary-btn" id="main-boss-rush-btn" style="background:linear-gradient(180deg,#ff7043,#d84315);color:#fff;">🔥 히든 보스러시</button>` : ''}
           </div>
-          ${(speedList.length > 1 || canGallery) ? `
-            <div class="btn-row" style="margin-top:8px;">
-              ${speedList.length > 1 ? speedList.map((s) => `<button class="secondary-btn ${selSpeed === s ? 'selected' : ''}" data-spd="${s}">${s}배속</button>`).join('') : ''}
-              ${canGallery ? `<button class="secondary-btn ${showGallery ? 'selected' : ''}" id="toggle-gallery">${this.devUnlocked && !this.allCleared ? '🔧 제작자 메뉴' : '👑 스테이지·엔딩 다시보기'}</button>` : ''}
-            </div>
-          ` : ''}
+          <div class="buff-note">⚡ 치즈파워: 스핀 쿨타임 10초→7초 + 매 판 시작 황금 피버!</div>
+          <div class="btn-row" style="margin-top:8px;">
+            <button class="rank-btn" id="open-rank-btn">🏆 랭킹</button>
+            ${speedList.length > 1 ? speedList.map((s) => `<button class="secondary-btn ${selSpeed === s ? 'selected' : ''}" data-spd="${s}">${s}배속</button>`).join('') : ''}
+            ${canGallery ? `<button class="secondary-btn ${showGallery ? 'selected' : ''}" id="toggle-gallery">${this.devUnlocked && !this.allCleared ? '🔧 제작자 메뉴' : '👑 스테이지·엔딩 다시보기'}</button>` : ''}
+          </div>
           ${(canGallery && showGallery) ? `
             <div class="test-drawer">
               <div class="btn-row">
@@ -4368,8 +4732,36 @@ class SeoulCatGame {
       });
       this.overlayEl.querySelector('#start-btn').addEventListener('click', () => {
         const stg = canGallery ? selStage : 0;
-        this.startRun(stg, selSpeed, stg > 0);
+        this.startRun(stg, selSpeed, stg > 0, false);
       });
+      const adBuffBtn = this.overlayEl.querySelector('#ad-buff-btn');
+      if (adBuffBtn) {
+        adBuffBtn.addEventListener('click', async () => {
+          this.sound.unlock();
+          adBuffBtn.disabled = true;
+          const prevLabel = adBuffBtn.textContent;
+          adBuffBtn.textContent = '📺 광고 불러오는 중…';
+          const res = await this._runRewardedAd('cheese_power_buff');
+          if (res.rewarded) {
+            this.sound.catmomHeal();
+            platform.haptic('success');
+            const stg = canGallery ? selStage : 0;
+            this.startRun(stg, selSpeed, stg > 0, true);
+          } else {
+            adBuffBtn.disabled = false;
+            adBuffBtn.textContent = prevLabel;
+            platform.toast('광고를 끝까지 시청하면 치즈파워가 켜져요!');
+          }
+        });
+      }
+      const rankBtn = this.overlayEl.querySelector('#open-rank-btn');
+      if (rankBtn) {
+        rankBtn.addEventListener('click', async () => {
+          this.sound.unlock();
+          const opened = await platform.openLeaderboard();
+          if (!opened) this._showLocalRankModal();
+        });
+      }
       const galBtn = this.overlayEl.querySelector('#toggle-gallery');
       if (galBtn) {
         galBtn.addEventListener('click', () => {
@@ -4396,13 +4788,18 @@ class SeoulCatGame {
     this.overlayEl.classList.add('interactive');
     this._syncTouchVisibility();
     this._saveBestScore();
+    const canDouble = !this.scoreDoubledThisRun && this.score >= 500;
     this.overlayEl.innerHTML = `
       <div class="panel">
         <h1>😿 록키가 지쳤어요…</h1>
-        <p>최종 점수: <b>${this.score.toLocaleString()}점</b> (최고 ${this.bestScore.toLocaleString()}점)<br/>
+        <p>최종 점수: <b>${this.score.toLocaleString()}점</b>${this.scoreDoubledThisRun ? ' (⚡2배 적용!)' : ''} (최고 ${this.bestScore.toLocaleString()}점)<br/>
         목숨 3개를 모두 사용했어요. 광고 보고 바로 이어할까요?</p>
         <div class="btn-row">
           <button class="primary-btn" id="ad-revive-btn">📺 광고 보고 이 판 이어하기 (풀피 부활)</button>
+          ${canDouble ? `<button class="ad-btn" id="ad-double-btn">📺 광고 보고 점수 2배 등록</button>` : ''}
+        </div>
+        <div class="btn-row">
+          <button class="share-btn" id="share-card-btn">📸 기록 카드 공유</button>
           <button class="secondary-btn" id="retry-btn">1판부터 다시 도전</button>
           <button class="secondary-btn" id="home-btn">타이틀</button>
         </div>
@@ -4410,23 +4807,66 @@ class SeoulCatGame {
     `;
     const adBtn = this.overlayEl.querySelector('#ad-revive-btn');
     if (adBtn) {
-      adBtn.addEventListener('click', () => {
-        // Apps-in-Toss Rewarded Ad hook (revives on current stage with 1 life + full 4 HP!)
-        this.lives = 1;
-        this.mode = 'playing';
-        this._clearOverlay();
-        this._syncTouchVisibility();
-        this._respawnCurrentStage();
-        this.sound.playBGM(this.stage.boss.active ? 'boss' : this.stage.meta.bgm);
-        this.sound.catmomHeal();
+      adBtn.addEventListener('click', async () => {
+        adBtn.disabled = true;
+        const prev = adBtn.textContent;
+        adBtn.textContent = '📺 광고 불러오는 중…';
+        const res = await this._runRewardedAd('revive');
+        if (res.rewarded) {
+          this.lives = 1;
+          this.mode = 'playing';
+          this._clearOverlay();
+          this._syncTouchVisibility();
+          this._respawnCurrentStage();
+          this.sound.playBGM(this.stage.boss.active ? 'boss' : this.stage.meta.bgm);
+          this.sound.catmomHeal();
+          platform.haptic('success');
+        } else {
+          adBtn.disabled = false;
+          adBtn.textContent = prev;
+          platform.toast('광고를 끝까지 보면 풀피로 바로 부활해요!');
+        }
+      });
+    }
+    const dblBtn = this.overlayEl.querySelector('#ad-double-btn');
+    if (dblBtn) {
+      dblBtn.addEventListener('click', async () => {
+        dblBtn.disabled = true;
+        dblBtn.textContent = '📺 광고 불러오는 중…';
+        const res = await this._runRewardedAd('double_score_gameover');
+        if (res.rewarded) {
+          this.score *= 2;
+          this.scoreDoubledThisRun = true;
+          this._saveBestScore();
+          this.sound.bellCollect();
+          platform.haptic('success');
+          platform.toast(`🏆 점수 2배! ${this.score.toLocaleString()}점 기록 등록!`);
+          this._showGameOverOverlay();
+        } else {
+          dblBtn.disabled = false;
+          dblBtn.textContent = '📺 광고 보고 점수 2배 등록';
+          platform.toast('광고를 끝까지 보면 점수가 2배로 등록돼요!');
+        }
+      });
+    }
+    const shareBtn = this.overlayEl.querySelector('#share-card-btn');
+    if (shareBtn) {
+      shareBtn.addEventListener('click', () => {
+        const modeLabel = this.isBossRush ? '히든 보스러시 (3배속)' : `${this.stageIdx + 1}판 · ${SPEED_TIERS[this.speedTier].label}`;
+        this._shareCurrentCard({
+          title: '🐾 치즈냥 서울대모험 도전 기록!',
+          subtitle: `${modeLabel}에서 록키가 열심히 달렸어요!`,
+          modeLabel,
+          rank: this.lastClearRank || '-',
+        });
       });
     }
     this.overlayEl.querySelector('#retry-btn').addEventListener('click', () => {
       if (this.isBossRush) {
         this.score = 0;
-        this.startBossRush();
+        this.startBossRush(this.cheesePowerBuff);
       } else {
-        this.startRun(0, this.speedTier, true);
+        this.startRun(0, this.speedTier, true, this.cheesePowerBuff);
       }
     });
     this.overlayEl.querySelector('#home-btn').addEventListener('click', () => {
@@ -4443,15 +4883,15 @@ class SeoulCatGame {
       this._saveBestScore();
       if (tier < 3 && this.unlockedSpeed < tier + 1) {
         this.unlockedSpeed = tier + 1;
-        localStorage.setItem('rocky_unlocked_speed', String(this.unlockedSpeed));
+        platform.saveItem('rocky_unlocked_speed', String(this.unlockedSpeed));
       }
       if (tier === 3) {
         this.hiddenUnlocked = true;
-        localStorage.setItem('rocky_hidden_unlocked', '1');
+        platform.saveItem('rocky_hidden_unlocked', '1');
       }
       if (tier === 4) {
         this.allCleared = true;
-        localStorage.setItem('rocky_all_cleared', '1');
+        platform.saveItem('rocky_all_cleared', '1');
       }
     }
 
@@ -4479,22 +4919,68 @@ class SeoulCatGame {
       : (tier === 3
         ? `<button class="primary-btn" id="hidden-rush-btn">🔥 히든 스테이지 도전! (3배속 보스러시)</button>`
         : `<button class="primary-btn" id="hidden-rush-btn">🔥 히든 보스러시 다시 도전</button>`);
+    const canDouble = !isPreview && !this.scoreDoubledThisRun && this.score > 0;
 
     this.overlayEl.innerHTML = `
       <div class="ending-bar">
         <h2>${texts.title}</h2>
-        <p>${texts.desc} (점수: <b>${this.score.toLocaleString()}점</b>)</p>
+        <p>${texts.desc} (점수: <b>${this.score.toLocaleString()}점</b>${this.scoreDoubledThisRun ? ' ⚡2배!' : ''})</p>
         <div class="btn-row">
           ${nextBtn}
+          ${canDouble ? `<button class="ad-btn" id="ad-double-end-btn">📺 광고 보고 점수 2배 등록</button>` : ''}
+        </div>
+        <div class="btn-row">
+          <button class="share-btn" id="share-end-btn">📸 엔딩 인증카드 공유</button>
+          <button class="rank-btn" id="end-rank-btn">🏆 랭킹</button>
           <button class="secondary-btn" id="end-home-btn">타이틀</button>
         </div>
       </div>
     `;
 
     const nextEl = this.overlayEl.querySelector('#next-spd-btn');
-    if (nextEl) nextEl.addEventListener('click', () => this.startRun(0, tier + 1, true));
+    if (nextEl) nextEl.addEventListener('click', () => this.startRun(0, tier + 1, true, false));
     const rushEl = this.overlayEl.querySelector('#hidden-rush-btn');
-    if (rushEl) rushEl.addEventListener('click', () => this.startBossRush());
+    if (rushEl) rushEl.addEventListener('click', () => this.startBossRush(false));
+    const dblEndBtn = this.overlayEl.querySelector('#ad-double-end-btn');
+    if (dblEndBtn) {
+      dblEndBtn.addEventListener('click', async () => {
+        dblEndBtn.disabled = true;
+        dblEndBtn.textContent = '📺 광고 불러오는 중…';
+        const res = await this._runRewardedAd('double_score_ending');
+        if (res.rewarded) {
+          this.score *= 2;
+          this.scoreDoubledThisRun = true;
+          this._saveBestScore();
+          this.sound.bellCollect();
+          platform.haptic('success');
+          platform.toast(`🏆 클리어 점수 2배! ${this.score.toLocaleString()}점 랭킹 등록!`);
+          this._showEndingOverlay(tier, false);
+        } else {
+          dblEndBtn.disabled = false;
+          dblEndBtn.textContent = '📺 광고 보고 점수 2배 등록';
+          platform.toast('광고를 끝까지 보면 점수가 2배로 등록돼요!');
+        }
+      });
+    }
+    const shareEndBtn = this.overlayEl.querySelector('#share-end-btn');
+    if (shareEndBtn) {
+      shareEndBtn.addEventListener('click', () => {
+        const modeLabel = tier === 4 ? '히든 보스러시 올클리어' : `${tier}배속 클리어`;
+        this._shareCurrentCard({
+          title: texts.title,
+          subtitle: texts.desc,
+          modeLabel,
+          rank: tier === 4 ? 'SSS' : (this.lastClearRank || 'S'),
+        });
+      });
+    }
+    const endRankBtn = this.overlayEl.querySelector('#end-rank-btn');
+    if (endRankBtn) {
+      endRankBtn.addEventListener('click', async () => {
+        const opened = await platform.openLeaderboard();
+        if (!opened) this._showLocalRankModal();
+      });
+    }
     this.overlayEl.querySelector('#end-home-btn').addEventListener('click', () => {
       this.isBossRush = false;
       this.mode = 'title';
@@ -4503,10 +4989,155 @@ class SeoulCatGame {
     });
   }
 
+  async _runRewardedAd(placement) {
+    const wasMuted = this.sound.muted;
+    return platform.showRewardedAd(placement, {
+      onPauseAudio: () => this.sound.setMuted(true),
+      onResumeAudio: () => {
+        this.sound.setMuted(wasMuted);
+        this.sound.unlock();
+      },
+    });
+  }
+
+  _showLocalRankModal() {
+    const prevMode = this.mode;
+    const unlockedLabel = this.allCleared
+      ? '👑 올클리어 완료'
+      : (this.hiddenUnlocked ? '🔥 히든 보스러시 해금' : `${this.unlockedSpeed}배속까지 해금`);
+    this.overlayEl.classList.add('interactive');
+    this.overlayEl.innerHTML = `
+      <div class="panel">
+        <h1>🏆 나의 서울 골목 기록</h1>
+        <p>최고 점수: <b style="color:#ffd54f;font-size:1.15em;">${this.bestScore.toLocaleString()}점</b><br/>
+        달성 단계: <b>${unlockedLabel}</b><br/>
+        <span style="font-size:0.85em;color:#a9b6cf;">토스 앱 안에서는 토스 게임센터 전국·친구 랭킹이 바로 열려요!</span></p>
+        <div class="btn-row">
+          <button class="primary-btn" id="close-rank-btn">확인</button>
+        </div>
+      </div>
+    `;
+    this.overlayEl.querySelector('#close-rank-btn').addEventListener('click', () => {
+      if (prevMode === 'ending') this._showEndingOverlay(this.endingTier, false);
+      else this._showTitleOverlay();
+    });
+  }
+
+  _buildShareCardDataUrl({ title, subtitle, modeLabel, rank }) {
+    const card = document.createElement('canvas');
+    card.width = 800;
+    card.height = 450;
+    const c = card.getContext('2d');
+    c.imageSmoothingEnabled = false;
+
+    // Dark night backdrop
+    c.fillStyle = '#0e1424';
+    c.fillRect(0, 0, 800, 450);
+
+    // Live game canvas snapshot (full-bleed center crop)
+    try {
+      const src = this.canvas;
+      const srcRatio = src.width / src.height;
+      const dstRatio = 800 / 450;
+      let sw = src.width, sh = src.height, sx = 0, sy = 0;
+      if (srcRatio > dstRatio) {
+        sw = src.height * dstRatio;
+        sx = (src.width - sw) / 2;
+      } else {
+        sh = src.width / dstRatio;
+        sy = (src.height - sh) / 2;
+      }
+      c.drawImage(src, sx, sy, sw, sh, 0, 0, 800, 450);
+    } catch (_) {}
+
+    // Top & bottom gradient vignette for crisp text readability
+    const topGrad = c.createLinearGradient(0, 0, 0, 145);
+    topGrad.addColorStop(0, 'rgba(10, 14, 28, 0.90)');
+    topGrad.addColorStop(1, 'rgba(10, 14, 28, 0.0)');
+    c.fillStyle = topGrad;
+    c.fillRect(0, 0, 800, 145);
+
+    const botGrad = c.createLinearGradient(0, 315, 0, 450);
+    botGrad.addColorStop(0, 'rgba(10, 14, 28, 0.0)');
+    botGrad.addColorStop(0.45, 'rgba(10, 14, 28, 0.86)');
+    botGrad.addColorStop(1, 'rgba(10, 14, 28, 0.96)');
+    c.fillStyle = botGrad;
+    c.fillRect(0, 315, 800, 135);
+
+    // Golden retro frame
+    c.strokeStyle = '#ffcf6e';
+    c.lineWidth = 6;
+    c.strokeRect(10, 10, 780, 430);
+    c.strokeStyle = 'rgba(255, 243, 196, 0.45)';
+    c.lineWidth = 2;
+    c.strokeRect(18, 18, 764, 414);
+
+    // Top badge + title
+    c.fillStyle = '#ffcf6e';
+    c.fillRect(32, 28, 250, 24);
+    c.fillStyle = '#1d1208';
+    c.font = 'bold 13px -apple-system, sans-serif';
+    c.textAlign = 'left';
+    c.fillText('🐱 치즈냥 서울대모험 · CLEAR CARD', 42, 45);
+
+    c.fillStyle = '#ffe082';
+    c.font = 'bold 26px -apple-system, sans-serif';
+    c.fillText(title, 32, 86);
+
+    c.fillStyle = '#e8eef8';
+    c.font = '15px -apple-system, sans-serif';
+    const shortSub = subtitle.length > 52 ? `${subtitle.slice(0, 51)}…` : subtitle;
+    c.fillText(shortSub, 32, 112);
+
+    // Bottom stats bar
+    c.fillStyle = 'rgba(255, 207, 110, 0.16)';
+    c.fillRect(32, 342, 736, 56);
+    c.strokeStyle = 'rgba(255, 207, 110, 0.55)';
+    c.lineWidth = 1.5;
+    c.strokeRect(32, 342, 736, 56);
+
+    const drawStat = (x, label, value, color = '#ffffff') => {
+      c.fillStyle = '#a9b6cf';
+      c.font = 'bold 12px -apple-system, sans-serif';
+      c.textAlign = 'left';
+      c.fillText(label, x, 362);
+      c.fillStyle = color;
+      c.font = 'bold 21px monospace, sans-serif';
+      c.fillText(value, x, 387);
+    };
+
+    drawStat(48, 'FINAL SCORE', `${this.score.toLocaleString()}점`, '#ffd54f');
+    drawStat(260, 'BEST SCORE', `${this.bestScore.toLocaleString()}점`, '#fff8e1');
+    drawStat(468, 'MODE', modeLabel, '#80f5ff');
+    drawStat(682, 'RANK', rank, '#ffab40');
+
+    // Bottom stamp
+    c.fillStyle = '#cfd8dc';
+    c.font = 'bold 13px -apple-system, sans-serif';
+    c.textAlign = 'right';
+    c.fillText("토스에서 '치즈냥 서울대모험' 검색해서 도전해 보세요! 🐾", 768, 422);
+
+    return card.toDataURL('image/png');
+  }
+
+  async _shareCurrentCard({ title, subtitle, modeLabel, rank }) {
+    const dataUrl = this._buildShareCardDataUrl({ title, subtitle, modeLabel, rank });
+    const text = `🐱 《치즈냥 서울대모험》 ${title}\n점수: ${this.score.toLocaleString()}점 (${modeLabel} · RANK ${rank})\n토스에서 '치즈냥 서울대모험' 같이 도전해요! 🐾`;
+    await platform.shareCard({
+      title: '치즈냥 서울대모험 인증 카드',
+      text,
+      dataUrl,
+      fileName: `rocky-seoul-${Date.now()}.png`,
+    });
+  }
+
   _saveBestScore() {
     if (this.score > this.bestScore) {
       this.bestScore = this.score;
-      localStorage.setItem('rocky_best_score', String(this.bestScore));
+      platform.saveItem('rocky_best_score', String(this.bestScore));
+    }
+    if (this.score > 0) {
+      platform.submitScore(Math.max(this.score, this.bestScore));
     }
   }
 
@@ -4710,6 +5341,7 @@ class SeoulCatGame {
     }
 
     if (this.bannerTimer > 0) this.bannerTimer -= dt;
+    if (this.firstHintTimer > 0) this.firstHintTimer = Math.max(0, this.firstHintTimer - dt);
     if (this.goArrowTimer > 0) this.goArrowTimer -= dt;
     if (this.feverTimer > 0) this.feverTimer = Math.max(0, this.feverTimer - dt);
     if (this.comboTimer > 0) {
@@ -5200,7 +5832,9 @@ class SeoulCatGame {
     this.sound.stopBGM();
     this.sound.bossDefeatCry(b.kind);
     this.sound.bossClear(0.38);
+    platform.haptic('heavy');
     const rank = this.bellsCollected === 3 ? 'S' : (this.bellsCollected === 2 ? 'A' : 'B');
+    this.lastClearRank = rank;
     const bellBonus = this.bellsCollected === 3 ? 1000 : (this.bellsCollected === 2 ? 500 : 0);
     this._addScore(1000 * (this.stageIdx + 1) + bellBonus, b.x + 12, b.y - 12, `보스 격파! ${rank}랭크`);
     this._spawnSparks(b.x + b.w / 2, b.y + b.h / 2, '#ffd54f', 26);
@@ -5220,7 +5854,7 @@ class SeoulCatGame {
   _triggerCheeseSpin() {
     const p = this.player;
     if (this.mode !== 'playing' || !p || p.spinCooldown > 0 || p.spinTimer > 0) return;
-    p.spinCooldown = 10.0;
+    p.spinCooldown = this.cheesePowerBuff ? 7.0 : 10.0;
     p.spinTimer = 1.20;
     p.spinHitBoss = false;
     p.spinHitSet = new Set();
@@ -5229,7 +5863,9 @@ class SeoulCatGame {
     this.attackQueued = false;
     p.invuln = 1.55; // full 1.2s steerable spin + safe landing grace!
     p.vy = Math.min(p.vy, -45);
+    this.firstHintTimer = 0;
     this.sound.cheeseSpin();
+    platform.haptic('medium');
     this._shake(3.4, 0.16);
     this._spawnSparks(p.x + p.w / 2, p.y + p.h / 2, '#ffea00', 20);
     this._addPopup(p.x + 11, p.y - 14, '🌀 치즈 스핀!!', '#ffea00');
@@ -6340,6 +6976,26 @@ class SeoulCatGame {
       ctx.font = '10px sans-serif';
       ctx.fillText(this.bannerSub, W / 2, 92);
     }
+
+    // First-play 3-second gentle control hint (only once on very first Stage 1!)
+    if (this.firstHintTimer > 0 && this.mode === 'playing' && this.bannerTimer <= 0.4) {
+      const alpha = this.firstHintTimer < 0.8 ? this.firstHintTimer / 0.8 : 0.92;
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      const hw = Math.min(W - 24, 318);
+      const hx = (W - hw) / 2;
+      const hy = 52;
+      ctx.fillStyle = 'rgba(12, 18, 34, 0.84)';
+      ctx.fillRect(hx, hy, hw, 24);
+      ctx.strokeStyle = '#ffcf6e';
+      ctx.lineWidth = 1.2;
+      ctx.strokeRect(hx, hy, hw, 24);
+      ctx.fillStyle = '#fff59d';
+      ctx.font = 'bold 9px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('💡 A 연타=강펀치 · 쓰레기통 부수기 · 🌀 스핀=적 날리기!', W / 2, hy + 15);
+      ctx.restore();
+    }
   }
 
   _renderHUD(ctx) {
@@ -6434,6 +7090,16 @@ class SeoulCatGame {
         ctx.font = 'bold 8px monospace';
         ctx.textAlign = 'left';
         ctx.fillText(`${this.combo} COMBO!`, 14, 60);
+      } else if (this.cheesePowerBuff) {
+        ctx.fillStyle = 'rgba(255, 193, 7, 0.24)';
+        ctx.fillRect(8, 51, 84, 13);
+        ctx.strokeStyle = 'rgba(255, 224, 130, 0.65)';
+        ctx.lineWidth = 0.8;
+        ctx.strokeRect(8, 51, 84, 13);
+        ctx.fillStyle = '#ffe082';
+        ctx.font = 'bold 7.5px sans-serif';
+        ctx.textAlign = 'left';
+        ctx.fillText('⚡ 치즈파워 (스핀7s)', 12, 60);
       }
     }
 
