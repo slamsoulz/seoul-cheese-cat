@@ -4304,7 +4304,7 @@ class SeoulCatGame {
     }
     if (!this.hintSeen && startStage === 0) {
       this.hintSeen = true;
-      this.firstHintTimer = 4.6;
+      this.firstHintTimer = 4.0;
       platform.saveItem('rocky_hint_seen', '1');
     }
     this._syncTouchVisibility();
@@ -5341,7 +5341,9 @@ class SeoulCatGame {
     }
 
     if (this.bannerTimer > 0) this.bannerTimer -= dt;
-    if (this.firstHintTimer > 0) this.firstHintTimer = Math.max(0, this.firstHintTimer - dt);
+    if (this.firstHintTimer > 0 && this.bannerTimer <= 0.35) {
+      this.firstHintTimer = Math.max(0, this.firstHintTimer - dt);
+    }
     if (this.goArrowTimer > 0) this.goArrowTimer -= dt;
     if (this.feverTimer > 0) this.feverTimer = Math.max(0, this.feverTimer - dt);
     if (this.comboTimer > 0) {
@@ -6977,8 +6979,8 @@ class SeoulCatGame {
       ctx.fillText(this.bannerSub, W / 2, 92);
     }
 
-    // First-play 3-second gentle control hint (only once on very first Stage 1!)
-    if (this.firstHintTimer > 0 && this.mode === 'playing' && this.bannerTimer <= 0.4) {
+    // First-play 3-second gentle control hint (counts down AFTER Stage 1 banner finishes!)
+    if (this.firstHintTimer > 0 && this.mode === 'playing' && this.bannerTimer <= 0.35) {
       const alpha = this.firstHintTimer < 0.8 ? this.firstHintTimer / 0.8 : 0.92;
       ctx.save();
       ctx.globalAlpha = alpha;
@@ -7085,21 +7087,21 @@ class SeoulCatGame {
       }
       if (this.combo >= 2) {
         ctx.fillStyle = 'rgba(18, 28, 48, 0.78)';
-        ctx.fillRect(8, 51, 68, 13);
+        ctx.fillRect(8, 53, 68, 13);
         ctx.fillStyle = '#80f5ff';
         ctx.font = 'bold 8px monospace';
         ctx.textAlign = 'left';
-        ctx.fillText(`${this.combo} COMBO!`, 14, 60);
+        ctx.fillText(`${this.combo} COMBO!`, 14, 62);
       } else if (this.cheesePowerBuff) {
         ctx.fillStyle = 'rgba(255, 193, 7, 0.24)';
-        ctx.fillRect(8, 51, 84, 13);
+        ctx.fillRect(8, 53, 84, 13);
         ctx.strokeStyle = 'rgba(255, 224, 130, 0.65)';
         ctx.lineWidth = 0.8;
-        ctx.strokeRect(8, 51, 84, 13);
+        ctx.strokeRect(8, 53, 84, 13);
         ctx.fillStyle = '#ffe082';
         ctx.font = 'bold 7.5px sans-serif';
         ctx.textAlign = 'left';
-        ctx.fillText('⚡ 치즈파워 (스핀7s)', 12, 60);
+        ctx.fillText('⚡ 치즈파워 (스핀7s)', 12, 62);
       }
     }
 
